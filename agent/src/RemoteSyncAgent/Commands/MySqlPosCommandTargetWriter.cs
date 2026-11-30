@@ -1,6 +1,8 @@
 using System.Globalization;
 using System.Text.Json;
 using MySqlConnector;
+using RemoteSyncAgent.Capture;
+using RemoteSyncAgent.Transport;
 
 namespace RemoteSyncAgent.Commands;
 
@@ -19,11 +21,27 @@ public interface ICommandTargetWriter
         CancellationToken ct);
 }
 
-public sealed class MySqlPosCommandTargetWriter : ICommandTargetWriter
+public interface ISchemaAwareCommandTargetWriter : ICommandTargetWriter
 {
+    Task<CommandWriteOutcome> ExecuteWriteAsync(
+        string writeConnectionString,
+        PendingCommandEnvelope command,
+        IReadOnlyList<RemoteFieldMapping>? fieldMappings,
+        CancellationToken ct);
+}
+
+public sealed class MySqlPosCommandTargetWriter : ISchemaAwareCommandTargetWriter
+{
+    public Task<CommandWriteOutcome> ExecuteWriteAsync(
+        string writeConnectionString,
+        PendingCommandEnvelope command,
+        CancellationToken ct)
+        => ExecuteWriteAsync(writeConnectionString, command, null, ct);
+
     public async Task<CommandWriteOutcome> ExecuteWriteAsync(
         string writeConnectionString,
         PendingCommandEnvelope command,
+        IReadOnlyList<RemoteFieldMapping>? fieldMappings,
         CancellationToken ct)
     {
         await using var conn = new MySqlConnection(writeConnectionString);
@@ -34,9 +52,9 @@ public sealed class MySqlPosCommandTargetWriter : ICommandTargetWriter
         {
             CommandWriteOutcome outcome = command.CommandType switch
             {
-                "product.price.update" => await UpdateProductPriceAsync(conn, tx, command, ct),
-                "order.status.update" => await UpdateOrderStatusAsync(conn, tx, command, ct),
-                "inventory.stock.adjust" => await AdjustInventoryStockAsync(conn, tx, command, ct),
+                "product.price.update" => await UpdateProductPriceAsync(conn, tx, command, fieldMappings, ct),
+                "order.status.update" => await UpdateOrderStatusAsync(conn, tx, command, fieldMappings, ct),
+                "inventory.stock.adjust" => await AdjustInventoryStockAsync(conn, tx, command, fieldMappings, ct),
                 _ => new CommandWriteOutcome(false, "UNSUPPORTED_COMMAND", $"Unsupported command type [{command.CommandType}].", null),
             };
 
@@ -58,16 +76,100 @@ public sealed class MySqlPosCommandTargetWriter : ICommandTargetWriter
         }
     }
 
+    private static (string Table, string IdCol, string PriceCol, string? UpdatedCol) ResolveProductWriteSchema(IReadOnlyList<RemoteFieldMapping>? mappings)
+    {
+        var prodMaps = mappings?.Where(m => string.Equals(m.CanonicalEntity, "product", StringComparison.OrdinalIgnoreCase)).ToList();
+        if (prodMaps is null || prodMaps.Count == 0 || prodMaps.All(m => m.SourceTable == "tbl_items"))
+        {
+            return ("tbl_items", "item_code", "unit_price", "updated_at");
+        }
+
+        var table = prodMaps[0].SourceTable;
+        var idCol = prodMaps.FirstOrDefault(m => m.CanonicalField == "external_id")?.SourceColumn
+            ?? prodMaps.FirstOrDefault(m => m.CanonicalField == "sku")?.SourceColumn
+            ?? "prod_id";
+        var priceCol = prodMaps.FirstOrDefault(m => m.CanonicalField == "base_price")?.SourceColumn ?? "sell_price_yer";
+        var updatedCol = prodMaps.FirstOrDefault(m => m.CanonicalField == "source_updated_at")?.SourceColumn;
+
+        if (!IncrementalPollingCaptureProvider.IsValidSqlIdentifier(table) ||
+            !IncrementalPollingCaptureProvider.IsValidSqlIdentifier(idCol) ||
+            !IncrementalPollingCaptureProvider.IsValidSqlIdentifier(priceCol) ||
+            (updatedCol is not null && !IncrementalPollingCaptureProvider.IsValidSqlIdentifier(updatedCol)))
+        {
+            throw new InvalidOperationException("Unsafe SQL identifier in remote product write mapping.");
+        }
+
+        return (table, idCol, priceCol, updatedCol);
+    }
+
+    private static (string Table, string IdCol, string StatusCol, string? UpdatedCol) ResolveOrderWriteSchema(IReadOnlyList<RemoteFieldMapping>? mappings)
+    {
+        var ordMaps = mappings?.Where(m => string.Equals(m.CanonicalEntity, "order", StringComparison.OrdinalIgnoreCase)).ToList();
+        if (ordMaps is null || ordMaps.Count == 0 || ordMaps.All(m => m.SourceTable == "tbl_invoices"))
+        {
+            return ("tbl_invoices", "inv_id", "inv_status", "updated_at");
+        }
+
+        var table = ordMaps[0].SourceTable;
+        var idCol = ordMaps.FirstOrDefault(m => m.CanonicalField == "external_id")?.SourceColumn
+            ?? ordMaps.FirstOrDefault(m => m.CanonicalField == "order_number")?.SourceColumn
+            ?? "sale_id";
+        var statusCol = ordMaps.FirstOrDefault(m => m.CanonicalField == "status")?.SourceColumn ?? "sale_status";
+        var updatedCol = ordMaps.FirstOrDefault(m => m.CanonicalField == "source_updated_at")?.SourceColumn;
+
+        if (!IncrementalPollingCaptureProvider.IsValidSqlIdentifier(table) ||
+            !IncrementalPollingCaptureProvider.IsValidSqlIdentifier(idCol) ||
+            !IncrementalPollingCaptureProvider.IsValidSqlIdentifier(statusCol) ||
+            (updatedCol is not null && !IncrementalPollingCaptureProvider.IsValidSqlIdentifier(updatedCol)))
+        {
+            throw new InvalidOperationException("Unsafe SQL identifier in remote order write mapping.");
+        }
+
+        return (table, idCol, statusCol, updatedCol);
+    }
+
+    private static (string Table, string WhCol, string ProdCol, string QtyCol, string? UpdatedCol) ResolveStockWriteSchema(IReadOnlyList<RemoteFieldMapping>? mappings)
+    {
+        var stkMaps = mappings?.Where(m => string.Equals(m.CanonicalEntity, "inventory_balance", StringComparison.OrdinalIgnoreCase)).ToList();
+        if (stkMaps is null || stkMaps.Count == 0 || stkMaps.All(m => m.SourceTable == "tbl_stock_qty"))
+        {
+            return ("tbl_stock_qty", "wh_id", "item_code", "qty_on_hand", "last_changed_at");
+        }
+
+        var table = stkMaps[0].SourceTable;
+        var whCol = stkMaps.FirstOrDefault(m => m.CanonicalField == "warehouse_external_id")?.SourceColumn ?? "wh_key";
+        var prodCol = stkMaps.FirstOrDefault(m => m.CanonicalField == "product_external_id")?.SourceColumn ?? "prod_id";
+        var qtyCol = stkMaps.FirstOrDefault(m => m.CanonicalField == "on_hand")?.SourceColumn ?? "on_hand_qty";
+        var updatedCol = stkMaps.FirstOrDefault(m => m.CanonicalField == "source_updated_at")?.SourceColumn;
+
+        if (!IncrementalPollingCaptureProvider.IsValidSqlIdentifier(table) ||
+            !IncrementalPollingCaptureProvider.IsValidSqlIdentifier(whCol) ||
+            !IncrementalPollingCaptureProvider.IsValidSqlIdentifier(prodCol) ||
+            !IncrementalPollingCaptureProvider.IsValidSqlIdentifier(qtyCol) ||
+            (updatedCol is not null && !IncrementalPollingCaptureProvider.IsValidSqlIdentifier(updatedCol)))
+        {
+            throw new InvalidOperationException("Unsafe SQL identifier in remote stock write mapping.");
+        }
+
+        return (table, whCol, prodCol, qtyCol, updatedCol);
+    }
+
     private static async Task<CommandWriteOutcome> UpdateProductPriceAsync(
         MySqlConnection conn,
         MySqlTransaction tx,
         PendingCommandEnvelope command,
+        IReadOnlyList<RemoteFieldMapping>? fieldMappings,
         CancellationToken ct)
     {
-        if (!long.TryParse(command.TargetExternalId, NumberStyles.Integer, CultureInfo.InvariantCulture, out var itemCode))
+        if (string.IsNullOrWhiteSpace(command.TargetExternalId))
         {
-            return new CommandWriteOutcome(false, "INVALID_TARGET_ID", "Invalid external item_code.", null);
+            return new CommandWriteOutcome(false, "INVALID_TARGET_ID", "Missing external product identifier.", null);
         }
+
+        var (table, idCol, priceCol, updatedCol) = ResolveProductWriteSchema(fieldMappings);
+        object targetParam = long.TryParse(command.TargetExternalId, NumberStyles.Integer, CultureInfo.InvariantCulture, out var numericId)
+            ? numericId
+            : command.TargetExternalId;
 
         var expectedStr = GetJsonString(command.Precondition, "unit_price");
         var newPriceStr = GetJsonString(command.Payload, "new_unit_price");
@@ -80,12 +182,12 @@ public sealed class MySqlPosCommandTargetWriter : ICommandTargetWriter
 
         await using var selectCmd = conn.CreateCommand();
         selectCmd.Transaction = tx;
-        selectCmd.CommandText = "SELECT unit_price FROM tbl_items WHERE item_code = @itemCode FOR UPDATE;";
-        selectCmd.Parameters.AddWithValue("@itemCode", itemCode);
+        selectCmd.CommandText = $"SELECT `{priceCol}` FROM `{table}` WHERE `{idCol}` = @targetId FOR UPDATE;";
+        selectCmd.Parameters.AddWithValue("@targetId", targetParam);
         var currentObj = await selectCmd.ExecuteScalarAsync(ct);
         if (currentObj is null or DBNull)
         {
-            return new CommandWriteOutcome(false, "TARGET_NOT_FOUND", $"Item #{itemCode} not found in source.", null);
+            return new CommandWriteOutcome(false, "TARGET_NOT_FOUND", $"Item #{command.TargetExternalId} not found in source.", null);
         }
 
         var currentPrice = Convert.ToDecimal(currentObj, CultureInfo.InvariantCulture);
@@ -99,23 +201,24 @@ public sealed class MySqlPosCommandTargetWriter : ICommandTargetWriter
             );
         }
 
+        var setUpdated = updatedCol is not null ? $", `{updatedCol}` = NOW()" : string.Empty;
         await using var updateCmd = conn.CreateCommand();
         updateCmd.Transaction = tx;
-        updateCmd.CommandText = "UPDATE tbl_items SET unit_price = @newPrice, updated_at = NOW() WHERE item_code = @itemCode;";
+        updateCmd.CommandText = $"UPDATE `{table}` SET `{priceCol}` = @newPrice{setUpdated} WHERE `{idCol}` = @targetId;";
         updateCmd.Parameters.AddWithValue("@newPrice", newPrice);
-        updateCmd.Parameters.AddWithValue("@itemCode", itemCode);
+        updateCmd.Parameters.AddWithValue("@targetId", targetParam);
         await updateCmd.ExecuteNonQueryAsync(ct);
 
         await using var verifyCmd = conn.CreateCommand();
         verifyCmd.Transaction = tx;
-        verifyCmd.CommandText = "SELECT unit_price FROM tbl_items WHERE item_code = @itemCode;";
-        verifyCmd.Parameters.AddWithValue("@itemCode", itemCode);
+        verifyCmd.CommandText = $"SELECT `{priceCol}` FROM `{table}` WHERE `{idCol}` = @targetId;";
+        verifyCmd.Parameters.AddWithValue("@targetId", targetParam);
         var confirmed = Convert.ToDecimal(await verifyCmd.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture);
 
         return new CommandWriteOutcome(true, null, null, new Dictionary<string, object?>
         {
             ["confirmed_unit_price"] = confirmed.ToString("0.0000", CultureInfo.InvariantCulture),
-            ["item_code"] = itemCode,
+            ["item_code"] = command.TargetExternalId,
         });
     }
 
@@ -123,12 +226,18 @@ public sealed class MySqlPosCommandTargetWriter : ICommandTargetWriter
         MySqlConnection conn,
         MySqlTransaction tx,
         PendingCommandEnvelope command,
+        IReadOnlyList<RemoteFieldMapping>? fieldMappings,
         CancellationToken ct)
     {
-        if (!long.TryParse(command.TargetExternalId, NumberStyles.Integer, CultureInfo.InvariantCulture, out var invId))
+        if (string.IsNullOrWhiteSpace(command.TargetExternalId))
         {
-            return new CommandWriteOutcome(false, "INVALID_TARGET_ID", "Invalid external inv_id.", null);
+            return new CommandWriteOutcome(false, "INVALID_TARGET_ID", "Missing external order identifier.", null);
         }
+
+        var (table, idCol, statusCol, updatedCol) = ResolveOrderWriteSchema(fieldMappings);
+        object targetParam = long.TryParse(command.TargetExternalId, NumberStyles.Integer, CultureInfo.InvariantCulture, out var numericId)
+            ? numericId
+            : command.TargetExternalId;
 
         var expectedStatus = GetJsonString(command.Precondition, "inv_status");
         var newStatus = GetJsonString(command.Payload, "new_inv_status");
@@ -139,12 +248,12 @@ public sealed class MySqlPosCommandTargetWriter : ICommandTargetWriter
 
         await using var selectCmd = conn.CreateCommand();
         selectCmd.Transaction = tx;
-        selectCmd.CommandText = "SELECT inv_status FROM tbl_invoices WHERE inv_id = @invId FOR UPDATE;";
-        selectCmd.Parameters.AddWithValue("@invId", invId);
+        selectCmd.CommandText = $"SELECT `{statusCol}` FROM `{table}` WHERE `{idCol}` = @targetId FOR UPDATE;";
+        selectCmd.Parameters.AddWithValue("@targetId", targetParam);
         var currentObj = await selectCmd.ExecuteScalarAsync(ct);
         if (currentObj is null or DBNull)
         {
-            return new CommandWriteOutcome(false, "TARGET_NOT_FOUND", $"Invoice #{invId} not found in source.", null);
+            return new CommandWriteOutcome(false, "TARGET_NOT_FOUND", $"Invoice #{command.TargetExternalId} not found in source.", null);
         }
 
         var currentStatus = Convert.ToString(currentObj, CultureInfo.InvariantCulture) ?? string.Empty;
@@ -158,23 +267,24 @@ public sealed class MySqlPosCommandTargetWriter : ICommandTargetWriter
             );
         }
 
+        var setUpdated = updatedCol is not null ? $", `{updatedCol}` = NOW()" : string.Empty;
         await using var updateCmd = conn.CreateCommand();
         updateCmd.Transaction = tx;
-        updateCmd.CommandText = "UPDATE tbl_invoices SET inv_status = @newStatus, updated_at = NOW() WHERE inv_id = @invId;";
+        updateCmd.CommandText = $"UPDATE `{table}` SET `{statusCol}` = @newStatus{setUpdated} WHERE `{idCol}` = @targetId;";
         updateCmd.Parameters.AddWithValue("@newStatus", newStatus.Trim().ToLowerInvariant());
-        updateCmd.Parameters.AddWithValue("@invId", invId);
+        updateCmd.Parameters.AddWithValue("@targetId", targetParam);
         await updateCmd.ExecuteNonQueryAsync(ct);
 
         await using var verifyCmd = conn.CreateCommand();
         verifyCmd.Transaction = tx;
-        verifyCmd.CommandText = "SELECT inv_status FROM tbl_invoices WHERE inv_id = @invId;";
-        verifyCmd.Parameters.AddWithValue("@invId", invId);
+        verifyCmd.CommandText = $"SELECT `{statusCol}` FROM `{table}` WHERE `{idCol}` = @targetId;";
+        verifyCmd.Parameters.AddWithValue("@targetId", targetParam);
         var confirmed = Convert.ToString(await verifyCmd.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture) ?? newStatus;
 
         return new CommandWriteOutcome(true, null, null, new Dictionary<string, object?>
         {
             ["confirmed_inv_status"] = confirmed,
-            ["inv_id"] = invId,
+            ["inv_id"] = command.TargetExternalId,
         });
     }
 
@@ -182,15 +292,35 @@ public sealed class MySqlPosCommandTargetWriter : ICommandTargetWriter
         MySqlConnection conn,
         MySqlTransaction tx,
         PendingCommandEnvelope command,
+        IReadOnlyList<RemoteFieldMapping>? fieldMappings,
         CancellationToken ct)
     {
-        var parts = command.TargetExternalId.Split('-', StringSplitOptions.RemoveEmptyEntries);
-        if (parts.Length != 2 ||
-            !long.TryParse(parts[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out var whId) ||
-            !long.TryParse(parts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out var itemCode))
+        string rawWh;
+        string rawProd;
+        if (command.TargetExternalId.Contains('|'))
         {
-            return new CommandWriteOutcome(false, "INVALID_TARGET_ID", "Invalid external stock composite ID (expected wh_id-item_code).", null);
+            var pipeParts = command.TargetExternalId.Split('|', 2, StringSplitOptions.RemoveEmptyEntries);
+            if (pipeParts.Length != 2)
+            {
+                return new CommandWriteOutcome(false, "INVALID_TARGET_ID", "Invalid external stock composite ID.", null);
+            }
+            rawWh = pipeParts[0];
+            rawProd = pipeParts[1];
         }
+        else
+        {
+            var lastDash = command.TargetExternalId.LastIndexOf('-');
+            if (lastDash <= 0 || lastDash >= command.TargetExternalId.Length - 1)
+            {
+                return new CommandWriteOutcome(false, "INVALID_TARGET_ID", "Invalid external stock composite ID.", null);
+            }
+            rawWh = command.TargetExternalId[..lastDash];
+            rawProd = command.TargetExternalId[(lastDash + 1)..];
+        }
+
+        var (table, whCol, prodCol, qtyCol, updatedCol) = ResolveStockWriteSchema(fieldMappings);
+        object whParam = long.TryParse(rawWh, NumberStyles.Integer, CultureInfo.InvariantCulture, out var whNum) ? whNum : rawWh;
+        object prodParam = long.TryParse(rawProd, NumberStyles.Integer, CultureInfo.InvariantCulture, out var prodNum) ? prodNum : rawProd;
 
         var expectedStr = GetJsonString(command.Precondition, "qty_on_hand");
         var newQtyStr = GetJsonString(command.Payload, "new_qty_on_hand");
@@ -203,13 +333,13 @@ public sealed class MySqlPosCommandTargetWriter : ICommandTargetWriter
 
         await using var selectCmd = conn.CreateCommand();
         selectCmd.Transaction = tx;
-        selectCmd.CommandText = "SELECT qty_on_hand FROM tbl_stock_qty WHERE wh_id = @whId AND item_code = @itemCode FOR UPDATE;";
-        selectCmd.Parameters.AddWithValue("@whId", whId);
-        selectCmd.Parameters.AddWithValue("@itemCode", itemCode);
+        selectCmd.CommandText = $"SELECT `{qtyCol}` FROM `{table}` WHERE `{whCol}` = @whId AND `{prodCol}` = @prodId FOR UPDATE;";
+        selectCmd.Parameters.AddWithValue("@whId", whParam);
+        selectCmd.Parameters.AddWithValue("@prodId", prodParam);
         var currentObj = await selectCmd.ExecuteScalarAsync(ct);
         if (currentObj is null or DBNull)
         {
-            return new CommandWriteOutcome(false, "TARGET_NOT_FOUND", $"Stock row {whId}-{itemCode} not found in source.", null);
+            return new CommandWriteOutcome(false, "TARGET_NOT_FOUND", $"Stock row {rawWh}-{rawProd} not found in source.", null);
         }
 
         var currentQty = Convert.ToDecimal(currentObj, CultureInfo.InvariantCulture);
@@ -223,26 +353,27 @@ public sealed class MySqlPosCommandTargetWriter : ICommandTargetWriter
             );
         }
 
+        var setUpdated = updatedCol is not null ? $", `{updatedCol}` = NOW()" : string.Empty;
         await using var updateCmd = conn.CreateCommand();
         updateCmd.Transaction = tx;
-        updateCmd.CommandText = "UPDATE tbl_stock_qty SET qty_on_hand = @newQty, last_changed_at = NOW() WHERE wh_id = @whId AND item_code = @itemCode;";
+        updateCmd.CommandText = $"UPDATE `{table}` SET `{qtyCol}` = @newQty{setUpdated} WHERE `{whCol}` = @whId AND `{prodCol}` = @prodId;";
         updateCmd.Parameters.AddWithValue("@newQty", newQty);
-        updateCmd.Parameters.AddWithValue("@whId", whId);
-        updateCmd.Parameters.AddWithValue("@itemCode", itemCode);
+        updateCmd.Parameters.AddWithValue("@whId", whParam);
+        updateCmd.Parameters.AddWithValue("@prodId", prodParam);
         await updateCmd.ExecuteNonQueryAsync(ct);
 
         await using var verifyCmd = conn.CreateCommand();
         verifyCmd.Transaction = tx;
-        verifyCmd.CommandText = "SELECT qty_on_hand FROM tbl_stock_qty WHERE wh_id = @whId AND item_code = @itemCode;";
-        verifyCmd.Parameters.AddWithValue("@whId", whId);
-        verifyCmd.Parameters.AddWithValue("@itemCode", itemCode);
+        verifyCmd.CommandText = $"SELECT `{qtyCol}` FROM `{table}` WHERE `{whCol}` = @whId AND `{prodCol}` = @prodId;";
+        verifyCmd.Parameters.AddWithValue("@whId", whParam);
+        verifyCmd.Parameters.AddWithValue("@prodId", prodParam);
         var confirmed = Convert.ToDecimal(await verifyCmd.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture);
 
         return new CommandWriteOutcome(true, null, null, new Dictionary<string, object?>
         {
             ["confirmed_qty_on_hand"] = confirmed.ToString("0.0000", CultureInfo.InvariantCulture),
-            ["wh_id"] = whId,
-            ["item_code"] = itemCode,
+            ["wh_id"] = rawWh,
+            ["item_code"] = rawProd,
         });
     }
 

@@ -34,7 +34,8 @@ public sealed class CommandExecutionService
         SqliteOutboxStore store,
         string? effectivePublicKeyBase64,
         CancellationToken ct,
-        DateTimeOffset? clockOverride = null)
+        DateTimeOffset? clockOverride = null,
+        IReadOnlyList<RemoteFieldMapping>? fieldMappings = null)
     {
         var pending = await _apiClient.FetchPendingCommandsAsync(secrets.ApiBaseUrl, secrets.BearerToken, ct);
         if (pending.Count == 0)
@@ -45,7 +46,7 @@ public sealed class CommandExecutionService
         var processed = 0;
         foreach (var cmd in pending)
         {
-            await ExecuteSingleAsync(secrets, store, effectivePublicKeyBase64, cmd, ct, clockOverride);
+            await ExecuteSingleAsync(secrets, store, effectivePublicKeyBase64, cmd, ct, clockOverride, fieldMappings);
             processed++;
         }
 
@@ -58,7 +59,8 @@ public sealed class CommandExecutionService
         string? effectivePublicKeyBase64,
         PendingCommandEnvelope cmd,
         CancellationToken ct,
-        DateTimeOffset? clockOverride = null)
+        DateTimeOffset? clockOverride = null,
+        IReadOnlyList<RemoteFieldMapping>? fieldMappings = null)
     {
         var now = clockOverride ?? DateTimeOffset.UtcNow;
         var pubKey = !string.IsNullOrWhiteSpace(secrets.CommandSigningPublicKeyEd25519)
@@ -158,7 +160,9 @@ public sealed class CommandExecutionService
             ct);
 
         // 6. Execute parameterized write with optimistic concurrency precondition
-        var outcome = await _targetWriter.ExecuteWriteAsync(secrets.MysqlWriteConnectionString, cmd, ct);
+        var outcome = _targetWriter is ISchemaAwareCommandTargetWriter schemaWriter
+            ? await schemaWriter.ExecuteWriteAsync(secrets.MysqlWriteConnectionString, cmd, fieldMappings, ct)
+            : await _targetWriter.ExecuteWriteAsync(secrets.MysqlWriteConnectionString, cmd, ct);
 
         if (outcome.Success)
         {

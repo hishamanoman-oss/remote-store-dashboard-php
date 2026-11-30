@@ -24,6 +24,11 @@ public sealed class IncrementalPollingCaptureTests : IDisposable
 
         Assert.False(IncrementalPollingCaptureProvider.IsAllowedTable("users"));
         Assert.False(IncrementalPollingCaptureProvider.IsAllowedTable("tbl_invoices; DROP TABLE tbl_items;--"));
+
+        Assert.True(IncrementalPollingCaptureProvider.IsValidSqlIdentifier("swg_products"));
+        Assert.True(IncrementalPollingCaptureProvider.IsValidSqlIdentifier("sell_price_yer"));
+        Assert.False(IncrementalPollingCaptureProvider.IsValidSqlIdentifier("swg_products; DROP TABLE users"));
+        Assert.False(IncrementalPollingCaptureProvider.IsValidSqlIdentifier("1bad_table"));
     }
 
     [Fact]

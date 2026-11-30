@@ -90,6 +90,7 @@ public sealed class SyncWorkerService : BackgroundService
     {
         // 1. Attempt to fetch active config & field mappings (non-fatal if API is temporarily offline)
         IReadOnlySet<string> allowedTables = IncrementalPollingCaptureProvider.DefaultAllowedTables;
+        IReadOnlyList<RemoteFieldMapping> remoteMappings = [];
         string? remotePublicKey = null;
         try
         {
@@ -97,6 +98,7 @@ public sealed class SyncWorkerService : BackgroundService
             if (cfg is not null)
             {
                 remotePublicKey = cfg.CommandSigningPublicKeyEd25519;
+                remoteMappings = cfg.FieldMappings;
 
                 var mappedTables = cfg.FieldMappings
                     .Select(m => m.SourceTable)
@@ -118,11 +120,14 @@ public sealed class SyncWorkerService : BackgroundService
         // 2. Capture incremental changes from local read-only MySQL/MariaDB into durable SQLite outbox
         try
         {
-            var capture = await _captureProvider.CaptureIncrementalAsync(
-                secrets.MysqlConnectionString,
-                allowedTables,
-                store,
-                ct);
+            var capture = _captureProvider is IncrementalPollingCaptureProvider dynamicProvider &&
+                          remoteMappings.Any(m => !IncrementalPollingCaptureProvider.DefaultAllowedTables.Contains(m.SourceTable))
+                ? await dynamicProvider.CaptureFromMappingsAsync(secrets.MysqlConnectionString, remoteMappings, store, ct)
+                : await _captureProvider.CaptureIncrementalAsync(
+                    secrets.MysqlConnectionString,
+                    allowedTables,
+                    store,
+                    ct);
 
             if (capture.Events.Count > 0)
             {
@@ -197,7 +202,7 @@ public sealed class SyncWorkerService : BackgroundService
         {
             try
             {
-                await _commandExecutor.PollAndExecuteAsync(secrets, store, remotePublicKey, ct);
+                await _commandExecutor.PollAndExecuteAsync(secrets, store, remotePublicKey, ct, fieldMappings: remoteMappings);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {

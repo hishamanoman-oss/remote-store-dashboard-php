@@ -6,6 +6,7 @@ namespace App\Domain\Synchronization\Services;
 
 use App\Domain\Integrations\Models\DataSource;
 use App\Domain\Integrations\Models\ExternalMapping;
+use App\Domain\Integrations\Models\FieldMapping;
 use App\Domain\Synchronization\Models\SyncRun;
 use App\Infrastructure\Connectors\LocalMysqlReadOnlyConnector;
 
@@ -44,10 +45,22 @@ final class ReconciliationService
             'started_at' => now(),
         ]);
 
+        $customMap = FieldMapping::query()
+            ->where('data_source_id', $source->id)
+            ->get()
+            ->groupBy('canonical_entity')
+            ->map(fn ($group): string => (string) $group->first()->source_table)
+            ->all();
+
+        $tableMap = [];
+        foreach (self::DEFAULT_MOCK_POS_TABLE_MAP as $entity => $defaultTable) {
+            $tableMap[$entity] = ! empty($customMap[$entity]) ? $customMap[$entity] : $defaultTable;
+        }
+
         $sourceCounts = $sourceCountsOverride;
         if ($sourceCounts === null) {
             $conn = $connector ?? new LocalMysqlReadOnlyConnector($source);
-            $sourceCounts = $conn->tableCounts(array_values(self::DEFAULT_MOCK_POS_TABLE_MAP));
+            $sourceCounts = $conn->tableCounts(array_values($tableMap));
         }
 
         $mappedCounts = ExternalMapping::query()
@@ -61,7 +74,7 @@ final class ReconciliationService
         $entities = [];
         $allZeroDrift = true;
 
-        foreach (self::DEFAULT_MOCK_POS_TABLE_MAP as $entity => $table) {
+        foreach ($tableMap as $entity => $table) {
             $srcCount = (int) ($sourceCounts[$table] ?? $sourceCounts[$entity] ?? 0);
             $canonCount = (int) ($mappedCounts[$entity] ?? 0);
             $drift = $srcCount - $canonCount;

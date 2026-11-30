@@ -52,76 +52,110 @@ final class SyncIngestionService
         $events = [];
         $cursorUpdates = [];
 
-        $branches = $connector->fetchAllFromTable('tbl_branches', 'br_id');
+        $branchMeta = $this->resolveEntitySourceMeta($mappings, 'branch', 'tbl_branches', ['external_id', 'code'], 'br_id', 'br_id');
+        $branches = $connector->fetchAllFromTable($branchMeta['table'], $branchMeta['order_col']);
         foreach ($branches as $row) {
-            $extId = (string) $row['br_id'];
+            $extId = (string) ($row[$branchMeta['id_col']] ?? '');
+            if ($extId === '') {
+                continue;
+            }
             $events[] = [
                 'event_id' => "branch:{$extId}:".md5((string) json_encode($row)),
                 'entity_type' => 'branch',
                 'external_id' => $extId,
                 'payload' => $row,
             ];
-            $cursorUpdates['tbl_branches'] = ['cursor_column' => 'br_id', 'value' => $extId];
+            $cursorUpdates[$branchMeta['table']] = ['cursor_column' => $branchMeta['order_col'], 'value' => (string) ($row[$branchMeta['order_col']] ?? $extId)];
         }
 
-        $warehouses = $connector->fetchAllFromTable('tbl_warehouses', 'wh_id');
+        $whMeta = $this->resolveEntitySourceMeta($mappings, 'warehouse', 'tbl_warehouses', ['external_id', 'code'], 'wh_id', 'wh_id');
+        $warehouses = $connector->fetchAllFromTable($whMeta['table'], $whMeta['order_col']);
         foreach ($warehouses as $row) {
-            $extId = (string) $row['wh_id'];
+            $extId = (string) ($row[$whMeta['id_col']] ?? '');
+            if ($extId === '') {
+                continue;
+            }
             $events[] = [
                 'event_id' => "warehouse:{$extId}:".md5((string) json_encode($row)),
                 'entity_type' => 'warehouse',
                 'external_id' => $extId,
                 'payload' => $row,
             ];
-            $cursorUpdates['tbl_warehouses'] = ['cursor_column' => 'wh_id', 'value' => $extId];
+            $cursorUpdates[$whMeta['table']] = ['cursor_column' => $whMeta['order_col'], 'value' => (string) ($row[$whMeta['order_col']] ?? $extId)];
         }
 
-        $clients = $connector->fetchAllFromTable('tbl_clients', 'updated_at');
+        $custMeta = $this->resolveEntitySourceMeta($mappings, 'customer', 'tbl_clients', ['external_id', 'code'], 'client_no', 'updated_at');
+        $clients = $connector->fetchAllFromTable($custMeta['table'], $custMeta['order_col']);
         foreach ($clients as $row) {
-            $extId = (string) $row['client_no'];
+            $extId = (string) ($row[$custMeta['id_col']] ?? '');
+            if ($extId === '') {
+                continue;
+            }
             $events[] = [
                 'event_id' => "customer:{$extId}:".md5((string) json_encode($row)),
                 'entity_type' => 'customer',
                 'external_id' => $extId,
                 'payload' => $row,
             ];
-            $cursorUpdates['tbl_clients'] = ['cursor_column' => 'updated_at', 'value' => (string) ($row['updated_at'] ?? '')];
+            $cursorUpdates[$custMeta['table']] = ['cursor_column' => $custMeta['order_col'], 'value' => (string) ($row[$custMeta['order_col']] ?? $extId)];
         }
 
-        $items = $connector->fetchAllFromTable('tbl_items', 'updated_at');
+        $prodMeta = $this->resolveEntitySourceMeta($mappings, 'product', 'tbl_items', ['external_id', 'sku'], 'item_code', 'updated_at');
+        $items = $connector->fetchAllFromTable($prodMeta['table'], $prodMeta['order_col']);
         foreach ($items as $row) {
-            $extId = (string) $row['item_code'];
+            $extId = (string) ($row[$prodMeta['id_col']] ?? '');
+            if ($extId === '') {
+                continue;
+            }
             $events[] = [
                 'event_id' => "product:{$extId}:".md5((string) json_encode($row)),
                 'entity_type' => 'product',
                 'external_id' => $extId,
                 'payload' => $row,
             ];
-            $cursorUpdates['tbl_items'] = ['cursor_column' => 'updated_at', 'value' => (string) ($row['updated_at'] ?? '')];
+            $cursorUpdates[$prodMeta['table']] = ['cursor_column' => $prodMeta['order_col'], 'value' => (string) ($row[$prodMeta['order_col']] ?? $extId)];
         }
 
-        $stockRows = $connector->fetchAllFromTable('tbl_stock_qty', 'last_changed_at');
+        $stockMeta = $this->resolveEntitySourceMeta($mappings, 'inventory_balance', 'tbl_stock_qty', ['warehouse_external_id'], 'wh_id', 'last_changed_at');
+        $stockWhCol = $this->resolveMappedColumn($mappings, 'inventory_balance', 'warehouse_external_id') ?? 'wh_id';
+        $stockProdCol = $this->resolveMappedColumn($mappings, 'inventory_balance', 'product_external_id') ?? 'item_code';
+        $stockRows = $connector->fetchAllFromTable($stockMeta['table'], $stockMeta['order_col']);
         foreach ($stockRows as $row) {
-            $extId = "{$row['wh_id']}-{$row['item_code']}";
+            $whVal = (string) ($row[$stockWhCol] ?? '');
+            $prodVal = (string) ($row[$stockProdCol] ?? '');
+            if ($whVal === '' || $prodVal === '') {
+                continue;
+            }
+            $sep = (str_contains($whVal, '-') || ! ctype_digit($whVal)) ? '|' : '-';
+            $extId = "{$whVal}{$sep}{$prodVal}";
             $events[] = [
                 'event_id' => "inv:{$extId}:".md5((string) json_encode($row)),
                 'entity_type' => 'inventory_balance',
                 'external_id' => $extId,
                 'payload' => $row,
             ];
-            $cursorUpdates['tbl_stock_qty'] = ['cursor_column' => 'last_changed_at', 'value' => (string) ($row['last_changed_at'] ?? '')];
+            $cursorUpdates[$stockMeta['table']] = ['cursor_column' => $stockMeta['order_col'], 'value' => (string) ($row[$stockMeta['order_col']] ?? $extId)];
         }
 
-        $lines = $connector->fetchAllFromTable('tbl_invoice_lines', 'line_id');
+        $lineMeta = $this->resolveEntitySourceMeta($mappings, 'order_item', 'tbl_invoice_lines', ['external_id'], 'line_id', 'line_id');
+        $lineOrderCol = $this->resolveMappedColumn($mappings, 'order_item', 'order_external_id') ?? 'inv_id';
+        $lines = $connector->fetchAllFromTable($lineMeta['table'], $lineMeta['order_col']);
         $linesByInv = [];
         foreach ($lines as $line) {
-            $linesByInv[(string) $line['inv_id']][] = $line;
-            $cursorUpdates['tbl_invoice_lines'] = ['cursor_column' => 'line_id', 'value' => (string) $line['line_id']];
+            $orderKey = (string) ($line[$lineOrderCol] ?? '');
+            if ($orderKey !== '') {
+                $linesByInv[$orderKey][] = $line;
+            }
+            $cursorUpdates[$lineMeta['table']] = ['cursor_column' => $lineMeta['order_col'], 'value' => (string) ($line[$lineMeta['order_col']] ?? '')];
         }
 
-        $invoices = $connector->fetchAllFromTable('tbl_invoices', 'updated_at');
+        $orderMeta = $this->resolveEntitySourceMeta($mappings, 'order', 'tbl_invoices', ['external_id', 'order_number'], 'inv_id', 'updated_at');
+        $invoices = $connector->fetchAllFromTable($orderMeta['table'], $orderMeta['order_col']);
         foreach ($invoices as $inv) {
-            $extId = (string) $inv['inv_id'];
+            $extId = (string) ($inv[$orderMeta['id_col']] ?? '');
+            if ($extId === '') {
+                continue;
+            }
             $invLines = $linesByInv[$extId] ?? [];
             $payload = $inv;
             $payload['items'] = $invLines;
@@ -132,7 +166,7 @@ final class SyncIngestionService
                 'external_id' => $extId,
                 'payload' => $payload,
             ];
-            $cursorUpdates['tbl_invoices'] = ['cursor_column' => 'updated_at', 'value' => (string) ($inv['updated_at'] ?? '')];
+            $cursorUpdates[$orderMeta['table']] = ['cursor_column' => $orderMeta['order_col'], 'value' => (string) ($inv[$orderMeta['order_col']] ?? $extId)];
         }
 
         $run = $this->ingestBatch(
@@ -414,7 +448,13 @@ final class SyncIngestionService
             ? Customer::query()->find($mappedId)
             : Customer::query()->where('code', $code)->first();
 
+        $branchId = null;
+        if (! empty($data['branch_external_id'])) {
+            $branchId = $this->findInternalId($source, 'branch', (string) $data['branch_external_id']);
+        }
+
         $attrs = [
+            'branch_id' => $branchId,
             'code' => $code,
             'name' => (string) $data['name'],
             'phone' => $data['phone'] ?? null,
@@ -454,6 +494,7 @@ final class SyncIngestionService
             : Product::query()->where('sku', $sku)->first();
 
         $statusVal = (string) ($data['status'] ?? 'active');
+        $defaultCurrency = strtoupper((string) ($source->tenant?->default_currency ?? 'SAR'));
         $attrs = [
             'category_id' => $categoryId,
             'sku' => $sku,
@@ -461,8 +502,8 @@ final class SyncIngestionService
             'status' => in_array($statusVal, ['active', 'inactive'], true) ? $statusVal : 'active',
             'base_price' => (string) $data['base_price'],
             'cost_price' => $data['cost_price'] ?? null,
-            'currency_code' => 'SAR',
-            'reorder_point' => '5.0000',
+            'currency_code' => strtoupper((string) ($data['currency_code'] ?? $defaultCurrency)),
+            'reorder_point' => isset($data['reorder_point']) && $data['reorder_point'] !== '' ? DecimalMath::normalize((string) $data['reorder_point']) : '5.0000',
             'source_updated_at' => ! empty($data['source_updated_at']) ? CarbonImmutable::parse((string) $data['source_updated_at']) : null,
         ];
 
@@ -515,11 +556,16 @@ final class SyncIngestionService
             throw new DomainException("Cannot sync order [{$externalId}]: missing branch [{$branchExtId}] mapping.");
         }
 
-        $warehouseId = Warehouse::query()
-            ->where('branch_id', $branchId)
-            ->orderByDesc('is_default')
-            ->orderBy('id')
-            ->value('id');
+        $warehouseId = ! empty($data['warehouse_external_id'])
+            ? $this->findInternalId($source, 'warehouse', (string) $data['warehouse_external_id'])
+            : null;
+        if ($warehouseId === null) {
+            $warehouseId = Warehouse::query()
+                ->where('branch_id', $branchId)
+                ->orderByDesc('is_default')
+                ->orderBy('id')
+                ->value('id');
+        }
 
         $customerId = ! empty($data['customer_external_id'])
             ? $this->findInternalId($source, 'customer', (string) $data['customer_external_id'])
@@ -547,7 +593,9 @@ final class SyncIngestionService
         $netSales = DecimalMath::sub($gross, $discount);
         $payable = DecimalMath::add($netSales, $tax);
         $paid = (string) ($data['paid_total'] ?? '0.0000');
-        $refunded = $paymentStatus === 'refunded' ? $payable : DecimalMath::zero();
+        $refunded = $paymentStatus === 'refunded'
+            ? (isset($data['refunded_total']) && $data['refunded_total'] !== '' ? DecimalMath::normalize((string) $data['refunded_total']) : $payable)
+            : DecimalMath::zero();
         $outstanding = $paymentStatus === 'refunded'
             ? DecimalMath::zero()
             : DecimalMath::maxZero(DecimalMath::sub($payable, $paid));
@@ -660,6 +708,63 @@ final class SyncIngestionService
         }
 
         $this->recordExternalMapping($source, 'order', $externalId, $order->id, $raw);
+    }
+
+    /**
+     * @param  Collection<int, FieldMapping>  $mappings
+     * @param  list<string>  $idFieldPriority
+     * @return array{table: string, id_col: string, order_col: string}
+     */
+    private function resolveEntitySourceMeta(
+        Collection $mappings,
+        string $entity,
+        string $defaultTable,
+        array $idFieldPriority,
+        string $defaultIdCol,
+        string $defaultOrderCol,
+    ): array {
+        $entityMappings = $mappings->where('canonical_entity', $entity);
+        if ($entityMappings->isEmpty()) {
+            return [
+                'table' => $defaultTable,
+                'id_col' => $defaultIdCol,
+                'order_col' => $defaultOrderCol,
+            ];
+        }
+
+        $table = (string) ($entityMappings->first()->source_table ?: $defaultTable);
+        $idCol = null;
+        foreach ($idFieldPriority as $field) {
+            $match = $entityMappings->firstWhere('canonical_field', $field);
+            if ($match !== null && $match->source_column !== '') {
+                $idCol = $match->source_column;
+                break;
+            }
+        }
+        $idCol ??= $table === $defaultTable ? $defaultIdCol : $entityMappings->first()->source_column;
+
+        $orderMatch = $entityMappings->firstWhere('canonical_field', 'source_updated_at')
+            ?? $entityMappings->firstWhere('canonical_field', 'placed_at');
+        $orderCol = $orderMatch?->source_column ?: ($table === $defaultTable ? $defaultOrderCol : $idCol);
+
+        return [
+            'table' => $table,
+            'id_col' => $idCol,
+            'order_col' => $orderCol,
+        ];
+    }
+
+    /**
+     * @param  Collection<int, FieldMapping>  $mappings
+     */
+    private function resolveMappedColumn(Collection $mappings, string $entity, string $canonicalField): ?string
+    {
+        $col = $mappings
+            ->where('canonical_entity', $entity)
+            ->firstWhere('canonical_field', $canonicalField)
+            ?->source_column;
+
+        return is_string($col) && $col !== '' ? $col : null;
     }
 
     private function findInternalId(DataSource $source, string $entity, string $externalId): ?int

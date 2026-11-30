@@ -90,6 +90,9 @@
                                 <button type="button" wire:click="runSyncNow({{ $src->id }})" data-testid="run-sync-btn-{{ $src->id }}" class="rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-emerald-500">
                                     {{ __('ui.run_sync_now') }}
                                 </button>
+                                <button type="button" wire:click="openEditSource({{ $src->id }})" data-testid="edit-source-btn-{{ $src->id }}" class="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800">
+                                    {{ __('ui.edit_source') }}
+                                </button>
                                 <button type="button" wire:click="toggleSourceStatus({{ $src->id }})" class="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800">
                                     {{ $src->status === 'paused' ? __('ui.resume') : __('ui.pause') }}
                                 </button>
@@ -154,7 +157,14 @@
         <div class="space-y-5">
             @if ($discoveredSchema !== [])
                 <div data-testid="discovered-schema-panel" class="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
-                    <h2 class="mb-3 text-sm font-bold text-slate-800 dark:text-white">{{ __('ui.discovered_schema_title') }}</h2>
+                    <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+                        <h2 class="text-sm font-bold text-slate-800 dark:text-white">{{ __('ui.discovered_schema_title') }}</h2>
+                        @if ($canManage)
+                            <button type="button" wire:click="autoSuggestMappings" data-testid="auto-map-schema-btn" class="rounded-lg bg-sky-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-sky-600">
+                                {{ __('ui.auto_map_discovered_schema') }}
+                            </button>
+                        @endif
+                    </div>
                     <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                         @foreach ($discoveredSchema as $tbl => $cols)
                             <div class="rounded-lg border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-950">
@@ -200,6 +210,7 @@
                         <th class="px-4 py-3 text-start">Canonical Field</th>
                         <th class="px-4 py-3 text-start">Transform</th>
                         <th class="px-4 py-3 text-start">Required</th>
+                        <th class="px-4 py-3 text-end">{{ __('ui.actions') }}</th>
                     </tr>
                 </x-slot:head>
                 @foreach ($mappings as $map)
@@ -209,6 +220,11 @@
                         <td class="px-4 py-2.5 font-mono text-xs">{{ $map->canonical_field }}</td>
                         <td class="px-4 py-2.5 font-mono text-xs text-slate-500">{{ $map->transform_rule ?? '—' }}</td>
                         <td class="px-4 py-2.5 text-xs">{{ $map->is_required ? 'Yes' : 'No' }}</td>
+                        <td class="px-4 py-2.5 text-end">
+                            @if ($canManage)
+                                <button type="button" wire:click="deleteMapping({{ $map->id }})" class="text-xs font-semibold text-rose-600 hover:underline">{{ __('ui.delete') }}</button>
+                            @endif
+                        </td>
                     </tr>
                 @endforeach
             </x-ui.data-table>
@@ -298,11 +314,12 @@
         </div>
     @endif
 
-    <x-ui.drawer :show="$showCreateSourceModal" :title="__('ui.add_data_source')" close-action="$set('showCreateSourceModal', false)">
+    <x-ui.drawer :show="$showCreateSourceModal" :title="$editingSourceId ? __('ui.edit_source') : __('ui.add_data_source')" close-action="$set('showCreateSourceModal', false)">
         <form wire:submit="saveSource" class="space-y-4">
             <div>
                 <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300">{{ __('ui.name') }}</label>
-                <input type="text" wire:model="sourceName" class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950">
+                <input type="text" wire:model="sourceName" data-testid="source-name-input" class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950">
+                @error('sourceName') <p class="mt-1 text-xs text-rose-600">{{ $message }}</p> @enderror
             </div>
             <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
@@ -324,9 +341,56 @@
                     </select>
                 </div>
             </div>
+
+            @if (in_array($connectorType, ['local_mysql_agent', 'local_mysql_direct_test'], true))
+                <div class="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-950/60">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300">{{ __('ui.connection_profile') }}</label>
+                        <select wire:model.live="dbProfile" data-testid="db-profile-select" class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-900">
+                            <option value="mock_pos">{{ __('ui.profile_default_mock') }}</option>
+                            <option value="custom">{{ __('ui.profile_custom_mysql') }}</option>
+                        </select>
+                    </div>
+
+                    @if ($dbProfile === 'custom')
+                        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                            <div>
+                                <label class="block text-[11px] font-semibold text-slate-600 dark:text-slate-300">{{ __('ui.db_host') }}</label>
+                                <input type="text" wire:model="dbHost" data-testid="db-host-input" class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-mono text-xs dark:border-slate-700 dark:bg-slate-900">
+                                @error('dbHost') <p class="mt-1 text-xs text-rose-600">{{ $message }}</p> @enderror
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-semibold text-slate-600 dark:text-slate-300">{{ __('ui.db_port') }}</label>
+                                <input type="number" wire:model="dbPort" data-testid="db-port-input" class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-mono text-xs dark:border-slate-700 dark:bg-slate-900">
+                                @error('dbPort') <p class="mt-1 text-xs text-rose-600">{{ $message }}</p> @enderror
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-semibold text-slate-600 dark:text-slate-300">{{ __('ui.db_database') }}</label>
+                                <input type="text" wire:model="dbDatabase" data-testid="db-name-input" placeholder="swagger_electronics_pos" class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-mono text-xs dark:border-slate-700 dark:bg-slate-900">
+                                @error('dbDatabase') <p class="mt-1 text-xs text-rose-600">{{ $message }}</p> @enderror
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-semibold text-slate-600 dark:text-slate-300">{{ __('ui.db_username') }}</label>
+                                <input type="text" wire:model="dbUsername" data-testid="db-user-input" placeholder="swagger_reader" class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-mono text-xs dark:border-slate-700 dark:bg-slate-900">
+                                @error('dbUsername') <p class="mt-1 text-xs text-rose-600">{{ $message }}</p> @enderror
+                            </div>
+                            <div class="sm:col-span-2">
+                                <label class="block text-[11px] font-semibold text-slate-600 dark:text-slate-300">{{ __('ui.db_password') }}</label>
+                                <input type="password" wire:model="dbPassword" data-testid="db-pass-input" class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-mono text-xs dark:border-slate-700 dark:bg-slate-900">
+                            </div>
+                        </div>
+                    @endif
+                </div>
+            @endif
+
+            <label class="flex items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-300">
+                <input type="checkbox" wire:model="allowRemoteWrite" data-testid="allow-remote-write-checkbox" class="rounded border-slate-300 text-sky-700">
+                <span>{{ __('ui.allow_remote_write_commands') }}</span>
+            </label>
+
             <div class="flex justify-end gap-3 pt-2">
                 <button type="button" wire:click="$set('showCreateSourceModal', false)" class="rounded-lg border border-slate-300 px-4 py-2 text-sm dark:border-slate-700">{{ __('ui.cancel') }}</button>
-                <button type="submit" class="rounded-lg bg-sky-700 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-600">{{ __('ui.save') }}</button>
+                <button type="submit" data-testid="save-source-btn" class="rounded-lg bg-sky-700 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-600">{{ __('ui.save') }}</button>
             </div>
         </form>
     </x-ui.drawer>
