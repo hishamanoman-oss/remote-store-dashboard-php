@@ -7,15 +7,20 @@ namespace App\Presentation\Livewire;
 use App\Application\Services\AuditLogger;
 use App\Domain\Billing\Models\Subscription;
 use App\Domain\Billing\Models\SubscriptionPlan;
+use App\Domain\Identity\Models\Role;
+use App\Domain\Identity\Models\TenantMembership;
 use App\Domain\Organizations\Models\Branch;
+use App\Domain\Organizations\Models\UserBranchAccess;
 use App\Domain\Organizations\Models\Warehouse;
 use App\Domain\Tenants\Models\License;
 use App\Domain\Tenants\Models\Tenant;
 use App\Domain\Tenants\Services\Ed25519LicenseService;
 use App\Domain\Tenants\Services\TenantContext;
+use App\Models\User;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Livewire\Component;
@@ -35,6 +40,46 @@ final class PlatformTenantsManager extends Component
     public string $initialBranchName = '';
 
     public string $initialBranchCity = '';
+
+    public string $initialOwnerName = '';
+
+    public string $initialOwnerEmail = '';
+
+    public string $initialOwnerPassword = '';
+
+    // Assign Owner modal
+    public bool $showAssignOwnerModal = false;
+
+    public ?int $assignOwnerTenantId = null;
+
+    public string $assignOwnerTenantName = '';
+
+    public string $assignOwnerName = '';
+
+    public string $assignOwnerEmail = '';
+
+    public string $assignOwnerPassword = '';
+
+    // Edit Tenant & Primary Owner modal
+    public bool $showEditModal = false;
+
+    public ?int $editTenantId = null;
+
+    public string $editTenantName = '';
+
+    public string $editDefaultCurrency = 'SAR';
+
+    public string $editDefaultLocale = 'ar';
+
+    public string $editDefaultTimezone = 'Asia/Riyadh';
+
+    public ?int $editOwnerUserId = null;
+
+    public string $editOwnerName = '';
+
+    public string $editOwnerEmail = '';
+
+    public string $editOwnerNewPassword = '';
 
     public ?int $licenseTenantId = null;
 
@@ -61,6 +106,9 @@ final class PlatformTenantsManager extends Component
         $this->defaultLocale = 'ar';
         $this->initialBranchName = '';
         $this->initialBranchCity = '';
+        $this->initialOwnerName = '';
+        $this->initialOwnerEmail = '';
+        $this->initialOwnerPassword = '';
         $this->showCreateModal = true;
     }
 
@@ -68,17 +116,33 @@ final class PlatformTenantsManager extends Component
     {
         abort_unless(Auth::user()?->is_platform_admin === true, 403);
 
-        $validated = $this->validate([
+        $hasOwnerInput = trim($this->initialOwnerName) !== ''
+            || trim($this->initialOwnerEmail) !== ''
+            || $this->initialOwnerPassword !== '';
+
+        $rules = [
             'tenantName' => ['required', 'string', 'max:160'],
             'tenantSlug' => ['required', 'string', 'max:120', 'alpha_dash', Rule::unique('tenants', 'slug')],
             'defaultCurrency' => ['required', 'string', 'size:3'],
             'defaultLocale' => ['required', 'in:ar,en'],
             'initialBranchName' => ['nullable', 'string', 'max:150'],
             'initialBranchCity' => ['nullable', 'string', 'max:80'],
-        ]);
+        ];
 
-        $tenant = $tenantContext->runWithoutTenantScope(function () use ($validated): Tenant {
-            return DB::transaction(function () use ($validated): Tenant {
+        if ($hasOwnerInput) {
+            $normalizedEmail = strtolower(trim($this->initialOwnerEmail));
+            $userExists = $normalizedEmail !== '' && User::query()->where('email', $normalizedEmail)->exists();
+            $rules['initialOwnerName'] = ['required', 'string', 'max:120'];
+            $rules['initialOwnerEmail'] = ['required', 'email', 'max:160'];
+            $rules['initialOwnerPassword'] = $userExists
+                ? ['nullable', 'string', 'min:8']
+                : ['required', 'string', 'min:8'];
+        }
+
+        $validated = $this->validate($rules);
+
+        $result = $tenantContext->runWithoutTenantScope(function () use ($validated, $hasOwnerInput): array {
+            return DB::transaction(function () use ($validated, $hasOwnerInput): array {
                 $tenant = Tenant::query()->create([
                     'name' => trim($validated['tenantName']),
                     'slug' => Str::lower(trim($validated['tenantSlug'])),
@@ -107,14 +171,244 @@ final class PlatformTenantsManager extends Component
                     ]);
                 }
 
-                return $tenant;
+                $ownerInfo = null;
+                if ($hasOwnerInput) {
+                    $ownerInfo = $this->assignOwnerRecord(
+                        $tenant,
+                        (string) $validated['initialOwnerName'],
+                        (string) $validated['initialOwnerEmail'],
+                        $validated['initialOwnerPassword'] ?? null,
+                    );
+                }
+
+                return ['tenant' => $tenant, 'owner' => $ownerInfo];
             });
         });
 
+        /** @var Tenant $tenant */
+        $tenant = $result['tenant'];
         $audit->log('platform.tenant_created', 'tenant', $tenant->id, ['slug' => $tenant->slug], tenantId: null);
 
+        if ($result['owner'] !== null) {
+            $audit->log('platform.tenant_owner_assigned', 'tenant_membership', $result['owner']['membership']->id, [
+                'tenant_id' => $tenant->id,
+                'owner_email' => $result['owner']['user']->email,
+                'created_user' => $result['owner']['created_user'],
+            ], tenantId: $tenant->id);
+        }
+
         $this->showCreateModal = false;
+        $this->initialOwnerPassword = '';
         $this->dispatch('toast', message: __('ui.created_successfully'), type: 'success');
+    }
+
+    public function openAssignOwner(int $tenantId, TenantContext $tenantContext): void
+    {
+        abort_unless(Auth::user()?->is_platform_admin === true, 403);
+
+        $tenant = $tenantContext->runWithoutTenantScope(fn () => Tenant::query()->findOrFail($tenantId));
+
+        $this->resetValidation();
+        $this->assignOwnerTenantId = $tenant->id;
+        $this->assignOwnerTenantName = $tenant->name;
+        $this->assignOwnerName = '';
+        $this->assignOwnerEmail = '';
+        $this->assignOwnerPassword = '';
+        $this->showAssignOwnerModal = true;
+    }
+
+    public function saveAssignedOwner(TenantContext $tenantContext, AuditLogger $audit): void
+    {
+        abort_unless(Auth::user()?->is_platform_admin === true, 403);
+
+        $tenant = $tenantContext->runWithoutTenantScope(
+            fn () => Tenant::query()->findOrFail((int) $this->assignOwnerTenantId)
+        );
+
+        $normalizedEmail = strtolower(trim($this->assignOwnerEmail));
+        $userExists = $normalizedEmail !== '' && User::query()->where('email', $normalizedEmail)->exists();
+
+        $validated = $this->validate([
+            'assignOwnerName' => [$userExists ? 'nullable' : 'required', 'string', 'max:120'],
+            'assignOwnerEmail' => ['required', 'email', 'max:160'],
+            'assignOwnerPassword' => [$userExists ? 'nullable' : 'required', 'string', 'min:8'],
+        ]);
+
+        $assigned = $tenantContext->runWithoutTenantScope(
+            fn () => DB::transaction(fn () => $this->assignOwnerRecord(
+                $tenant,
+                (string) ($validated['assignOwnerName'] ?? ''),
+                (string) $validated['assignOwnerEmail'],
+                $validated['assignOwnerPassword'] ?? null,
+            ))
+        );
+
+        $audit->log('platform.tenant_owner_assigned', 'tenant_membership', $assigned['membership']->id, [
+            'tenant_id' => $tenant->id,
+            'owner_email' => $assigned['user']->email,
+            'created_user' => $assigned['created_user'],
+        ], tenantId: $tenant->id);
+
+        $this->showAssignOwnerModal = false;
+        $this->assignOwnerPassword = '';
+        $this->dispatch('toast', message: __('ui.saved_successfully'), type: 'success');
+    }
+
+    public function openEditTenant(int $tenantId, TenantContext $tenantContext): void
+    {
+        abort_unless(Auth::user()?->is_platform_admin === true, 403);
+
+        $tenant = $tenantContext->runWithoutTenantScope(fn () => Tenant::query()->findOrFail($tenantId));
+        $primaryOwnerMembership = $this->findPrimaryOwnerMembership($tenantContext, $tenant->id);
+
+        $this->resetValidation();
+        $this->editTenantId = $tenant->id;
+        $this->editTenantName = $tenant->name;
+        $this->editDefaultCurrency = $tenant->default_currency;
+        $this->editDefaultLocale = $tenant->default_locale;
+        $this->editDefaultTimezone = $tenant->default_timezone;
+
+        if ($primaryOwnerMembership?->user !== null) {
+            $this->editOwnerUserId = $primaryOwnerMembership->user->id;
+            $this->editOwnerName = $primaryOwnerMembership->user->name;
+            $this->editOwnerEmail = $primaryOwnerMembership->user->email;
+        } else {
+            $this->editOwnerUserId = null;
+            $this->editOwnerName = '';
+            $this->editOwnerEmail = '';
+        }
+
+        $this->editOwnerNewPassword = '';
+        $this->showEditModal = true;
+    }
+
+    public function saveEditedTenant(TenantContext $tenantContext, AuditLogger $audit): void
+    {
+        abort_unless(Auth::user()?->is_platform_admin === true, 403);
+
+        $tenant = $tenantContext->runWithoutTenantScope(
+            fn () => Tenant::query()->findOrFail((int) $this->editTenantId)
+        );
+
+        $rules = [
+            'editTenantName' => ['required', 'string', 'max:160'],
+            'editDefaultCurrency' => ['required', 'string', 'size:3'],
+            'editDefaultLocale' => ['required', 'in:ar,en'],
+            'editDefaultTimezone' => ['required', 'string', 'max:64'],
+        ];
+
+        if ($this->editOwnerUserId !== null) {
+            $rules['editOwnerName'] = ['required', 'string', 'max:120'];
+            $rules['editOwnerEmail'] = [
+                'required',
+                'email',
+                'max:160',
+                Rule::unique('users', 'email')->ignore($this->editOwnerUserId),
+            ];
+            $rules['editOwnerNewPassword'] = ['nullable', 'string', 'min:8'];
+        }
+
+        $validated = $this->validate($rules);
+        $passwordReset = false;
+
+        $tenantContext->runWithoutTenantScope(function () use ($tenant, $validated, &$passwordReset): void {
+            DB::transaction(function () use ($tenant, $validated, &$passwordReset): void {
+                $tenant->forceFill([
+                    'name' => trim($validated['editTenantName']),
+                    'default_currency' => strtoupper($validated['editDefaultCurrency']),
+                    'default_locale' => $validated['editDefaultLocale'],
+                    'default_timezone' => trim($validated['editDefaultTimezone']),
+                ])->save();
+
+                if ($this->editOwnerUserId !== null) {
+                    $ownerUser = User::query()->findOrFail($this->editOwnerUserId);
+                    $ownerUpdates = [
+                        'name' => trim($validated['editOwnerName']),
+                        'email' => strtolower(trim($validated['editOwnerEmail'])),
+                    ];
+                    if (! empty($validated['editOwnerNewPassword'])) {
+                        $ownerUpdates['password'] = Hash::make((string) $validated['editOwnerNewPassword']);
+                        $passwordReset = true;
+                    }
+                    $ownerUser->forceFill($ownerUpdates)->save();
+                }
+            });
+        });
+
+        $audit->log('platform.tenant_updated', 'tenant', $tenant->id, [
+            'name' => $tenant->name,
+            'default_currency' => $tenant->default_currency,
+            'default_locale' => $tenant->default_locale,
+            'owner_user_id' => $this->editOwnerUserId,
+            'password_reset' => $passwordReset,
+        ], tenantId: $tenant->id);
+
+        $this->showEditModal = false;
+        $this->editOwnerNewPassword = '';
+        $this->dispatch('toast', message: __('ui.saved_successfully'), type: 'success');
+    }
+
+    /**
+     * @return array{user: User, membership: TenantMembership, created_user: bool}
+     */
+    private function assignOwnerRecord(Tenant $tenant, string $name, string $email, ?string $password): array
+    {
+        $normalizedEmail = strtolower(trim($email));
+        $user = User::query()->where('email', $normalizedEmail)->first();
+        $createdUser = false;
+
+        if ($user === null) {
+            $user = User::query()->create([
+                'name' => trim($name) !== '' ? trim($name) : $normalizedEmail,
+                'email' => $normalizedEmail,
+                'password' => Hash::make((string) ($password ?: bin2hex(random_bytes(16)))),
+                'is_platform_admin' => false,
+                'is_active' => true,
+                'preferred_locale' => $tenant->default_locale ?: 'ar',
+                'preferred_theme' => 'light',
+            ]);
+            $createdUser = true;
+        }
+
+        $hasOtherDefault = TenantMembership::query()
+            ->where('user_id', $user->id)
+            ->where('tenant_id', '!=', $tenant->id)
+            ->where('is_default', true)
+            ->exists();
+
+        $membership = TenantMembership::query()->updateOrCreate(
+            ['tenant_id' => $tenant->id, 'user_id' => $user->id],
+            [
+                'status' => 'active',
+                'is_default' => ! $hasOtherDefault,
+                'joined_at' => now(),
+            ]
+        );
+
+        $ownerRole = Role::query()->whereNull('tenant_id')->where('slug', 'tenant_owner')->firstOrFail();
+        $membership->roles()->sync([$ownerRole->id]);
+
+        $branchIds = Branch::query()->where('tenant_id', $tenant->id)->pluck('id');
+        UserBranchAccess::query()->where('tenant_membership_id', $membership->id)->delete();
+        foreach ($branchIds as $branchId) {
+            UserBranchAccess::query()->create([
+                'tenant_membership_id' => $membership->id,
+                'branch_id' => (int) $branchId,
+                'access_level' => 'manage',
+            ]);
+        }
+
+        return ['user' => $user, 'membership' => $membership, 'created_user' => $createdUser];
+    }
+
+    private function findPrimaryOwnerMembership(TenantContext $tenantContext, int $tenantId): ?TenantMembership
+    {
+        return $tenantContext->runWithoutTenantScope(fn () => TenantMembership::query()
+            ->where('tenant_id', $tenantId)
+            ->whereHas('roles', fn ($q) => $q->where('slug', 'tenant_owner'))
+            ->with('user')
+            ->orderBy('id')
+            ->first());
     }
 
     public function toggleTenantStatus(int $tenantId, TenantContext $tenantContext, AuditLogger $audit): void

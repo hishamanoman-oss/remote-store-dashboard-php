@@ -276,4 +276,119 @@ final class Phase10CommercialReleaseTest extends TestCase
             'code' => 'BLOCKED-BR',
         ]);
     }
+
+    public function test_platform_admin_can_create_tenant_with_owner_assign_owner_and_edit_tenant_and_owner(): void
+    {
+        $admin = User::query()->where('email', 'admin@platform.local')->firstOrFail();
+        $nonAdmin = User::query()->where('email', 'owner@demo.local')->firstOrFail();
+
+        // Non-platform-admin receives 403
+        $this->actingAs($nonAdmin)->get('/platform/tenants')->assertForbidden();
+        Livewire::actingAs($nonAdmin)->test(PlatformTenantsManager::class)->assertForbidden();
+
+        // 1. Create Tenant WITH an initial owner and initial branch
+        $this->actingAs($admin);
+        Livewire::test(PlatformTenantsManager::class)
+            ->call('openCreateTenant')
+            ->set('tenantName', 'شركة المستقبل التجارية')
+            ->set('tenantSlug', 'future-trading-co')
+            ->set('defaultCurrency', 'YER')
+            ->set('defaultLocale', 'ar')
+            ->set('initialBranchName', 'الفرع الرئيسي')
+            ->set('initialBranchCity', 'صنعاء')
+            ->set('initialOwnerName', 'عمر المالك الأول')
+            ->set('initialOwnerEmail', 'omar.owner@future.ye')
+            ->set('initialOwnerPassword', 'StrongPass@2026')
+            ->call('createTenant')
+            ->assertDispatched('toast');
+
+        $tenant1 = app(TenantContext::class)->runWithoutTenantScope(
+            fn () => Tenant::query()->where('slug', 'future-trading-co')->firstOrFail()
+        );
+        $user1 = User::query()->where('email', 'omar.owner@future.ye')->firstOrFail();
+        $this->assertDatabaseHas('tenant_memberships', [
+            'tenant_id' => $tenant1->id,
+            'user_id' => $user1->id,
+            'status' => 'active',
+        ]);
+        $this->assertDatabaseHas('audit_logs', [
+            'action' => 'platform.tenant_owner_assigned',
+            'tenant_id' => $tenant1->id,
+        ]);
+
+        // 2. Create a 0-member tenant, then assign owner via Assign Owner modal & verify login to /dashboard
+        Livewire::test(PlatformTenantsManager::class)
+            ->call('openCreateTenant')
+            ->set('tenantName', 'منشأة بدون مالك')
+            ->set('tenantSlug', 'zero-member-co')
+            ->set('defaultCurrency', 'YER')
+            ->set('defaultLocale', 'ar')
+            ->set('initialBranchName', 'فرع إب')
+            ->set('initialBranchCity', 'إب')
+            ->call('createTenant')
+            ->assertDispatched('toast');
+
+        $zeroTenant = app(TenantContext::class)->runWithoutTenantScope(
+            fn () => Tenant::query()->where('slug', 'zero-member-co')->firstOrFail()
+        );
+        $this->assertSame(0, TenantMembership::query()->withoutGlobalScopes()->where('tenant_id', $zeroTenant->id)->count());
+
+        Livewire::test(PlatformTenantsManager::class)
+            ->call('openAssignOwner', $zeroTenant->id)
+            ->set('assignOwnerName', 'سالم مدير سواجر')
+            ->set('assignOwnerEmail', 'salem@zero-member.ye')
+            ->set('assignOwnerPassword', 'InitialPass!99')
+            ->call('saveAssignedOwner')
+            ->assertDispatched('toast');
+
+        $assignedUser = User::query()->where('email', 'salem@zero-member.ye')->firstOrFail();
+        $this->assertDatabaseHas('user_branch_access', [
+            'access_level' => 'manage',
+        ]);
+
+        // Log in as newly assigned owner and verify /dashboard access
+        $this->post('/logout');
+        app('auth')->forgetGuards();
+        $this->post('/login', [
+            'email' => 'salem@zero-member.ye',
+            'password' => 'InitialPass!99',
+        ])->assertRedirect('/dashboard');
+        $this->get('/dashboard')->assertOk();
+        $this->post('/logout');
+        app('auth')->forgetGuards();
+
+        // 3. Platform Admin edits tenant name/currency AND owner email + resets password
+        $this->actingAs($admin);
+        Livewire::test(PlatformTenantsManager::class)
+            ->call('openEditTenant', $zeroTenant->id)
+            ->set('editTenantName', 'منشأة محدثة')
+            ->set('editDefaultCurrency', 'USD')
+            ->set('editDefaultLocale', 'en')
+            ->set('editDefaultTimezone', 'Asia/Aden')
+            ->set('editOwnerName', 'سالم المحدّث')
+            ->set('editOwnerEmail', 'salem.new@zero-member.ye')
+            ->set('editOwnerNewPassword', 'UpdatedPass!2026')
+            ->call('saveEditedTenant')
+            ->assertDispatched('toast');
+
+        $zeroTenant->refresh();
+        $assignedUser->refresh();
+        $this->assertSame('منشأة محدثة', $zeroTenant->name);
+        $this->assertSame('USD', $zeroTenant->default_currency);
+        $this->assertSame('salem.new@zero-member.ye', $assignedUser->email);
+
+        // Old password / email MUST fail; new email + new password MUST succeed
+        $this->post('/logout');
+        app('auth')->forgetGuards();
+        $this->post('/login', [
+            'email' => 'salem.new@zero-member.ye',
+            'password' => 'InitialPass!99',
+        ])->assertSessionHasErrors('email');
+
+        $this->post('/login', [
+            'email' => 'salem.new@zero-member.ye',
+            'password' => 'UpdatedPass!2026',
+        ])->assertRedirect('/dashboard');
+        $this->get('/dashboard')->assertOk();
+    }
 }

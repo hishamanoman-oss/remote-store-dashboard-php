@@ -64,6 +64,22 @@
                     <div class="inline-flex flex-wrap items-center justify-end gap-1.5">
                         <button
                             type="button"
+                            wire:click="openAssignOwner({{ $t->id }})"
+                            data-testid="assign-owner-{{ $t->slug }}"
+                            class="rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1 text-xs font-medium text-sky-800 hover:bg-sky-100 dark:border-sky-800 dark:bg-sky-950/30 dark:text-sky-300 dark:hover:bg-sky-900/40"
+                        >
+                            {{ __('ui.assign_owner') }}
+                        </button>
+                        <button
+                            type="button"
+                            wire:click="openEditTenant({{ $t->id }})"
+                            data-testid="edit-tenant-{{ $t->slug }}"
+                            class="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
+                        >
+                            {{ __('ui.edit_tenant') }}
+                        </button>
+                        <button
+                            type="button"
                             wire:click="toggleSubscriptionStatus({{ $t->id }})"
                             data-testid="toggle-sub-{{ $t->slug }}"
                             class="rounded-lg border border-amber-300 px-2.5 py-1 text-xs font-medium text-amber-700 hover:bg-amber-50 dark:border-amber-800 dark:text-amber-300 dark:hover:bg-amber-950/30"
@@ -184,9 +200,111 @@
                 </div>
             </div>
 
+            <div class="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-950/60">
+                <p class="text-xs font-bold text-slate-700 dark:text-slate-200">{{ __('ui.initial_owner_section') }}</p>
+                <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-600 dark:text-slate-300">{{ __('ui.owner_name') }}</label>
+                        <input type="text" wire:model="initialOwnerName" data-testid="create-owner-name" class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-900">
+                        @error('initialOwnerName') <p class="mt-1 text-xs text-rose-500">{{ $message }}</p> @enderror
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-600 dark:text-slate-300">{{ __('ui.owner_email') }}</label>
+                        <input type="email" wire:model="initialOwnerEmail" data-testid="create-owner-email" class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-900">
+                        @error('initialOwnerEmail') <p class="mt-1 text-xs text-rose-500">{{ $message }}</p> @enderror
+                    </div>
+                    <div class="sm:col-span-2">
+                        <label class="block text-[11px] font-semibold text-slate-600 dark:text-slate-300">{{ __('ui.owner_password') }}</label>
+                        <input type="password" wire:model="initialOwnerPassword" data-testid="create-owner-password" class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-900">
+                        @error('initialOwnerPassword') <p class="mt-1 text-xs text-rose-500">{{ $message }}</p> @enderror
+                    </div>
+                </div>
+            </div>
+
             <div class="flex justify-end gap-3 pt-2">
                 <button type="button" wire:click="$set('showCreateModal', false)" class="rounded-lg border border-slate-300 px-4 py-2 text-sm dark:border-slate-700">{{ __('ui.cancel') }}</button>
-                <button type="submit" class="rounded-lg bg-sky-700 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-600">{{ __('ui.save') }}</button>
+                <button type="submit" data-testid="create-tenant-submit" class="rounded-lg bg-sky-700 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-600">{{ __('ui.save') }}</button>
+            </div>
+        </form>
+    </x-ui.drawer>
+
+    {{-- Assign Owner Modal --}}
+    <x-ui.drawer :show="$showAssignOwnerModal" :title="__('ui.assign_owner_title', ['tenant' => $assignOwnerTenantName])" close-action="$set('showAssignOwnerModal', false)">
+        <form wire:submit="saveAssignedOwner" class="space-y-4">
+            <p class="text-xs text-slate-500 dark:text-slate-400">{{ __('ui.assign_owner_hint') }}</p>
+            <div>
+                <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300">{{ __('ui.owner_name') }}</label>
+                <input type="text" wire:model="assignOwnerName" data-testid="assign-owner-name" class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950">
+                @error('assignOwnerName') <p class="mt-1 text-xs text-rose-500">{{ $message }}</p> @enderror
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300">{{ __('ui.owner_email') }}</label>
+                <input type="email" wire:model="assignOwnerEmail" data-testid="assign-owner-email" class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950">
+                @error('assignOwnerEmail') <p class="mt-1 text-xs text-rose-500">{{ $message }}</p> @enderror
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300">{{ __('ui.owner_password') }}</label>
+                <input type="password" wire:model="assignOwnerPassword" data-testid="assign-owner-password" class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950">
+                @error('assignOwnerPassword') <p class="mt-1 text-xs text-rose-500">{{ $message }}</p> @enderror
+            </div>
+            <div class="flex justify-end gap-3 pt-2">
+                <button type="button" wire:click="$set('showAssignOwnerModal', false)" class="rounded-lg border border-slate-300 px-4 py-2 text-sm dark:border-slate-700">{{ __('ui.cancel') }}</button>
+                <button type="submit" data-testid="assign-owner-submit" class="rounded-lg bg-sky-700 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-600">{{ __('ui.save') }}</button>
+            </div>
+        </form>
+    </x-ui.drawer>
+
+    {{-- Edit Tenant & Primary Owner Modal --}}
+    <x-ui.drawer :show="$showEditModal" :title="__('ui.edit_tenant_title')" close-action="$set('showEditModal', false)">
+        <form wire:submit="saveEditedTenant" class="space-y-4">
+            <div>
+                <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300">{{ __('ui.tenant_name') }}</label>
+                <input type="text" wire:model="editTenantName" data-testid="edit-tenant-name" class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950">
+                @error('editTenantName') <p class="mt-1 text-xs text-rose-500">{{ $message }}</p> @enderror
+            </div>
+            <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300">{{ __('ui.currency') }}</label>
+                    <input type="text" wire:model="editDefaultCurrency" maxlength="3" data-testid="edit-tenant-currency" class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-sm dark:border-slate-700 dark:bg-slate-950">
+                    @error('editDefaultCurrency') <p class="mt-1 text-xs text-rose-500">{{ $message }}</p> @enderror
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300">{{ __('ui.locale') }}</label>
+                    <select wire:model="editDefaultLocale" data-testid="edit-tenant-locale" class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950">
+                        <option value="ar">ar</option>
+                        <option value="en">en</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 dark:text-slate-300">{{ __('ui.timezone') }}</label>
+                    <input type="text" wire:model="editDefaultTimezone" data-testid="edit-tenant-timezone" class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-sm dark:border-slate-700 dark:bg-slate-950">
+                </div>
+            </div>
+
+            @if ($editOwnerUserId !== null)
+                <div class="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-950/60">
+                    <p class="text-xs font-bold text-slate-700 dark:text-slate-200">{{ __('ui.primary_owner_section') }}</p>
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-600 dark:text-slate-300">{{ __('ui.owner_name') }}</label>
+                        <input type="text" wire:model="editOwnerName" data-testid="edit-owner-name" class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-900">
+                        @error('editOwnerName') <p class="mt-1 text-xs text-rose-500">{{ $message }}</p> @enderror
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-600 dark:text-slate-300">{{ __('ui.owner_email') }}</label>
+                        <input type="email" wire:model="editOwnerEmail" data-testid="edit-owner-email" class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-900">
+                        @error('editOwnerEmail') <p class="mt-1 text-xs text-rose-500">{{ $message }}</p> @enderror
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-600 dark:text-slate-300">{{ __('ui.reset_password_optional') }}</label>
+                        <input type="password" wire:model="editOwnerNewPassword" data-testid="edit-owner-password" class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-900">
+                        @error('editOwnerNewPassword') <p class="mt-1 text-xs text-rose-500">{{ $message }}</p> @enderror
+                    </div>
+                </div>
+            @endif
+
+            <div class="flex justify-end gap-3 pt-2">
+                <button type="button" wire:click="$set('showEditModal', false)" class="rounded-lg border border-slate-300 px-4 py-2 text-sm dark:border-slate-700">{{ __('ui.cancel') }}</button>
+                <button type="submit" data-testid="edit-tenant-submit" class="rounded-lg bg-sky-700 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-600">{{ __('ui.save') }}</button>
             </div>
         </form>
     </x-ui.drawer>

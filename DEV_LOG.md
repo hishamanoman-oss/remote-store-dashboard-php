@@ -703,3 +703,12 @@
   - توفير سكربتي [`connect-swagger-agent.ps1`](file:///c:/xampp/htdocs/myproject/platform/scripts/connect-swagger-agent.ps1) و[`simulate-swagger-sale.ps1`](file:///c:/xampp/htdocs/myproject/platform/scripts/simulate-swagger-sale.ps1).
 - **التحقق الشامل بعد التعديلات**:
   - اجتياز `php -l` (`204 / 204`، `0` أخطاء)، و`dotnet test` (**`13 / 13`**)، و`php artisan test --no-ansi` (**`59 / 59`** اختباراً، **`523`** تأكيداً شاملة [`DynamicCustomSchemaSyncTest.php`](file:///c:/xampp/htdocs/myproject/platform/tests/Feature/DynamicCustomSchemaSyncTest.php))، و`npx.cmd playwright test --reporter=list` (**`11 / 11`**)، وتوليد المرجع PDF في `بيانات-قاعدة-سواجر-للإلكترونيات.pdf` (`11` صفحة، `289,955` بايت).
+
+### 37. تحسين تجربة إدارة المستأجرين وتعيين الملاك والدعم في `/platform/tenants`:
+- **التاريخ**: 2026-12-01
+- **تطوير [`PlatformTenantsManager.php`](file:///c:/xampp/htdocs/myproject/platform/app/Presentation/Livewire/PlatformTenantsManager.php) و[`platform-tenants-manager.blade.php`](file:///c:/xampp/htdocs/myproject/platform/resources/views/livewire/platform-tenants-manager.blade.php) وملفي الترجمة [`ar/ui.php`](file:///c:/xampp/htdocs/myproject/platform/lang/ar/ui.php) و[`en/ui.php`](file:///c:/xampp/htdocs/myproject/platform/lang/en/ui.php)**:
+  - **إضافة حقول المالك الأولي اختيارياً في نافذة "إنشاء منشأة جديدة":** إنشاء أو ربط المستخدم بدور `tenant_owner` وتفويضه بـ `manage` في `user_branch_access` لفروع المنشأة، مع تسجيل المراجعة في `audit_logs`.
+  - **زر "إضافة مالك / Assign Owner":** لإضافة مالك جديد أو ربط بريد حالي لأي منشأة قائمة بـ 0 أعضاء أو أكثر.
+  - **زر "تعديل / Edit":** لتحديث بيانات المنشأة (الاسم، العملة، اللغة، المنطقة الزمنية) وبيانات المالك الأساسي (الاسم، البريد الفريد، وإعادة تعيين اختيارية لكلمة المرور دون تسجيل أي كلمة مرور خام في `audit_logs`).
+- **التحقق الآلي وبقاء منشأة المستخدم سليمة:**
+  - اجتياز `php -l` (`204 / 204`، `0` أخطاء)، وبناء Vite (`897ms`)، واجتياز `php artisan test --no-ansi` (**`60 / 60`** اختباراً، **`544`** تأكيداً)، وبقاء منشأة `swagger-electronics` (`ID=3`, `YER`, `active`) سليمة وجاهزة لتعيين مالكها من المتصفح.
