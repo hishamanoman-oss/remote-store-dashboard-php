@@ -22,7 +22,7 @@
     @if ($open)
         <div
             data-testid="header-bell-dropdown"
-            class="absolute end-0 z-50 mt-2 w-80 max-w-[calc(100vw-2rem)] rounded-2xl border border-slate-200 bg-white p-3 shadow-xl dark:border-slate-700 dark:bg-slate-900"
+            class="fixed inset-x-4 top-16 z-50 mt-1 rounded-2xl border border-slate-200 bg-white p-3 shadow-2xl ring-1 ring-slate-900/5 sm:absolute sm:inset-x-auto sm:end-0 sm:top-full sm:mt-2 sm:w-80 sm:max-w-[calc(100vw-2rem)] dark:border-slate-700 dark:bg-slate-900 dark:ring-white/10"
         >
             <div class="mb-2 flex items-center justify-between border-b border-slate-100 pb-2 dark:border-slate-800">
                 <span class="text-xs font-bold text-slate-900 dark:text-white">{{ __('ui.notifications_bell') }} ({{ $unreadCount }})</span>

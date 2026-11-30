@@ -18,7 +18,7 @@
 
 ---
 
-## Visual Showcase | لقطات حية من النظام (v2.0.0-rc1)
+## Visual Showcase | لقطات حية من النظام (v2.0.0)
 
 | Arabic RTL Light Dashboard | English LTR Dark Dashboard |
 | :---: | :---: |
@@ -28,9 +28,13 @@
 | :---: | :---: |
 | ![Integration Center](docs/screenshots/v2/integrations-center.png) | ![Command Center](docs/screenshots/v2/command-center.png) |
 
-| Reports & Targets Center | Mobile Responsive Dashboard |
+| Reports & Targets Center | Notification Bell Dropdown & Sticky Sidebar |
 | :---: | :---: |
-| ![Reports Center](docs/screenshots/v2/reports-center.png) | ![Mobile Dashboard](docs/screenshots/v2/mobile-dashboard.png) |
+| ![Reports Center](docs/screenshots/v2/reports-center.png) | ![Notification Bell Open](docs/screenshots/v2/notification-bell-open.png) |
+
+| Mobile Responsive Dashboard (390×844) | Clean v2 Repository Structure |
+| :---: | :--- |
+| ![Mobile Dashboard](docs/screenshots/v2/mobile-dashboard.png) | `platform/` — Laravel 13 + Livewire 4 + Reverb + Vite<br>`agent/` — `.NET 10` Windows Worker Service + xUnit<br>`docs/` — OpenAPI 3.1, Deployment, Integration & User Guides<br>`.github/` — Automated CI Pipeline<br>`README.md`, `CHANGELOG.md`, `SECURITY.md`, `CONTRIBUTING.md`, `LICENSE` |
 
 ---
 

@@ -76,8 +76,8 @@
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     @livewireStyles
 </head>
-<body class="min-h-screen overflow-x-hidden bg-slate-50 text-slate-900 antialiased dark:bg-slate-950 dark:text-slate-100">
-    <div x-data="{ mobileOpen: false, collapsed: false }" class="flex min-h-screen w-full overflow-x-hidden">
+<body class="min-h-screen overflow-x-clip bg-slate-50 text-slate-900 antialiased dark:bg-slate-950 dark:text-slate-100">
+    <div x-data="{ mobileOpen: false, collapsed: false }" class="flex min-h-screen w-full overflow-x-clip">
         {{-- Mobile Backdrop --}}
         <div
             x-show="mobileOpen"
@@ -93,7 +93,7 @@
                 collapsed ? 'lg:w-20' : 'lg:w-64'
             ]"
             data-testid="app-sidebar"
-            class="fixed inset-y-0 start-0 z-50 flex w-64 shrink-0 flex-col border-e border-slate-800 bg-slate-950 text-slate-200 transition-all duration-200 lg:static"
+            class="fixed inset-y-0 start-0 z-50 flex h-screen w-64 shrink-0 flex-col border-e border-slate-800 bg-slate-950 text-slate-200 transition-all duration-200 lg:sticky lg:top-0 lg:z-20 lg:h-screen"
         >
             {{-- Brand --}}
             <div class="flex h-16 shrink-0 items-center justify-between border-b border-slate-800 px-4">
@@ -280,8 +280,8 @@
         {{-- Main Column --}}
         <div class="flex min-w-0 flex-1 flex-col">
             {{-- Top Contextual Header --}}
-            <header class="sticky top-0 z-30 flex min-h-16 flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white/95 px-4 py-2.5 backdrop-blur-xs dark:border-slate-800 dark:bg-slate-900/95 sm:px-6">
-                <div class="flex flex-wrap items-center gap-2.5">
+            <header data-testid="app-header" class="sticky top-0 z-40 flex min-h-16 flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white/95 px-4 py-2.5 backdrop-blur-xs dark:border-slate-800 dark:bg-slate-900/95 sm:px-6 lg:flex-nowrap">
+                <div class="flex min-w-0 flex-wrap items-center gap-2 lg:flex-nowrap">
                     <button
                         type="button"
                         x-on:click="mobileOpen = true"
@@ -302,7 +302,7 @@
                                 name="tenant_id"
                                 data-testid="tenant-switcher"
                                 onchange="this.form.submit()"
-                                class="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-800 focus:border-sky-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                                class="max-w-[180px] truncate rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-800 focus:border-sky-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                             >
                                 @foreach ($userMemberships as $m)
                                     <option value="{{ $m->tenant_id }}" @selected($activeTenant && (int) $activeTenant->id === (int) $m->tenant_id)>
@@ -327,7 +327,7 @@
                                 name="branch_id"
                                 data-testid="branch-switcher"
                                 onchange="this.form.submit()"
-                                class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 focus:border-sky-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                                class="max-w-[180px] truncate rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 focus:border-sky-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
                             >
                                 @if ($ctx->hasFullBranchAccess() || $headerBranches->count() > 1)
                                     <option value="all" @selected($ctx->activeBranchId() === null)>{{ __('ui.all_branches') }}</option>
@@ -348,7 +348,7 @@
                 </div>
 
                 {{-- Right Controls --}}
-                <div class="flex flex-wrap items-center gap-2">
+                <div class="flex shrink-0 flex-wrap items-center gap-2 lg:flex-nowrap">
                     @if ($user && $ctx->id() !== null)
                         @livewire('header-notification-bell')
                     @endif
@@ -377,8 +377,8 @@
 
                     {{-- User & Logout --}}
                     @if ($user)
-                        <div class="hidden items-center gap-2 border-s border-slate-200 ps-2 dark:border-slate-700 md:flex">
-                            <span class="text-xs font-semibold text-slate-800 dark:text-slate-200">{{ $user->name }}</span>
+                        <div class="hidden items-center gap-2 border-s border-slate-200 ps-2 dark:border-slate-700 xl:flex">
+                            <span class="max-w-[130px] truncate text-xs font-semibold text-slate-800 dark:text-slate-200">{{ $user->name }}</span>
                         </div>
                         <form action="{{ route('logout') }}" method="POST">
                             @csrf

@@ -111,15 +111,20 @@
             </a>
         @else
             @php
-                $deltaLabel = $sales['delta_percent'] !== null
-                    ? (($decimalHelper::gte($sales['delta_percent'], '0') ? '+' : '').$decimalHelper::formatDisplay($sales['delta_percent'], 1).'% '.__('ui.vs_previous_period'))
-                    : __('ui.no_previous_period_data');
+                $hasDelta = $sales['delta_percent'] !== null;
+                $isPositiveDelta = $hasDelta && $decimalHelper::gte($sales['delta_percent'], '0');
+                $deltaBadge = $hasDelta
+                    ? (($isPositiveDelta ? '+' : '').$decimalHelper::formatDisplay($sales['delta_percent'], 1).'%')
+                    : null;
+                $deltaHint = $hasDelta ? __('ui.vs_previous_period') : __('ui.no_previous_period_data');
             @endphp
-            <a href="{{ route('orders.index') }}" data-testid="drill-sales-orders" class="block transition hover:scale-[1.01]">
+            <a href="{{ route('orders.index') }}" data-testid="drill-sales-orders" class="block transition hover:-translate-y-0.5">
                 <x-ui.kpi-card
                     :label="__('ui.net_sales')"
                     :value="$decimalHelper::formatDisplay($sales['net_sales'], 2).' '.$currency"
-                    :hint="$deltaLabel"
+                    :hint="$deltaHint"
+                    :badge="$deltaBadge"
+                    :badge-tone="$hasDelta ? ($isPositiveDelta ? 'positive' : 'negative') : 'neutral'"
                     accent="emerald"
                     data-testid="kpi-net-sales"
                 />

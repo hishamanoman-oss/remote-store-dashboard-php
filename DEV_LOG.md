@@ -676,3 +676,16 @@
   - اجتياز `dotnet test` (**13 / 13** اختبارات xUnit) و `dotnet publish -c Release` بصفر أخطاء.
   - اجتياز `php artisan test --no-ansi` (**57 / 57** اختباراً، **503 تأكيدات**) بما فيها [`Phase10CommercialReleaseTest.php`](file:///c:/xampp/htdocs/myproject/platform/tests/Feature/Phase10CommercialReleaseTest.php).
   - اجتياز `npx.cmd playwright test --reporter=list` (**11 / 11** اختبارات E2E في `3.0m`) بما فيها [`phase10-commercial-release.spec.js`](file:///c:/xampp/htdocs/myproject/platform/tests/e2e/phase10-commercial-release.spec.js) بصفر أخطاء Console/Page/CSP وتوثيق وسم الإصدار `v2.0.0-rc1` مع بقاء كافة ملفات النظام القديم غير معدّلة.
+
+### 35. صقل الواجهة التنفيذية، فصل المستودع النظيف، التدقيق الشامل، والإطلاق النهائي `v2.0.0` (Post-Release Polish & Clean v2.0.0):
+- **التاريخ**: 2026-11-30
+- **إصلاحات UI/UX الثلاثة (`platform/`)**:
+  - **تثبيت الشريط الجانبي على سطح المكتب (`Sticky Sidebar`):** تحديث [`app-shell.blade.php`](file:///c:/xampp/htdocs/myproject/platform/resources/views/components/ui/app-shell.blade.php) لاستخدام `overflow-x-clip` على الغلافين مع `lg:sticky lg:top-0 lg:z-20 lg:h-screen` على الشريط الجانبي بحيث يثبت عند التمرير مع الحفاظ على درج الجوال بسلاسة.
+  - **إصلاح طبقة قائمة جرس الإشعارات (`Notification Bell Layering`):** رفع الهيدر إلى `z-40` مقابل `lg:z-20` للشريط الجانبي، وتقييد عرض مبدّلات الهيدر لمنع التفافها على سطح المكتب، وتحديث [`header-notification-bell.blade.php`](file:///c:/xampp/htdocs/myproject/platform/resources/views/livewire/header-notification-bell.blade.php) لتظهر القائمة المنسدلة (`z-50`) أعلى الشريط الجانبي بالكامل وداخل حدود الشاشة في العربية RTL والإنجليزية LTR وعلى الجوال.
+  - **بطاقات المؤشرات التنفيذية الرسمية (`Executive KPI Cards`):** إعادة تصميم [`kpi-card.blade.php`](file:///c:/xampp/htdocs/myproject/platform/resources/views/components/ui/kpi-card.blade.php) وتحديث [`business-dashboard-workspace.blade.php`](file:///c:/xampp/htdocs/myproject/platform/resources/views/livewire/business-dashboard-workspace.blade.php) بأسطح محايدة احترافية (`bg-white dark:bg-slate-900`) وحدود `1px` دقيقة وشارات دلالية هادئة لنسبة التغير فقط.
+- **فصل المستودع النظيف (`Clean Repository Separation`):**
+  - التحقق من سلامة وسم `legacy-v1-baseline` ونسخة `C:\rbd-backups\legacy-v1-baseline\files` (`29` عنصراً جذرياً)، ثم إزالة جميع الملفات الـ `99` القديمة من جذر `HEAD` عبر `git rm` والإبقاء حصراً على مجلدات وملفات v2 (`platform/`, `agent/`, `docs/`, `.github/`, والوثائق القياسية).
+- **التدقيق والتحقق النهائي واللقطات الحية والدليل الشامل:**
+  - إعادة بناء أصول Vite (`1.82s` / `913ms`) والتقاط 7 لقطات حية محدثة في `docs/screenshots/v2/` وتحديث [`README.md`](file:///c:/xampp/htdocs/myproject/README.md).
+  - اجتياز `php -l` لـ `203 / 203` ملف PHP بصفر أخطاء، واجتياز `composer audit` بصفر ثغرات، واجتياز `dotnet test` (**13 / 13**)، واجتياز `php artisan test --no-ansi` (**57 / 57** اختباراً، **503** تأكيدات)، واجتياز `npx.cmd playwright test --reporter=list` (**11 / 11** في `3.0m`) شاملة التحقق السلوكي للشريط المثبت وطبقات الجرس (`elementFromPoint`) وبطاقات KPI.
+  - توليد دليل صاحب المنصة الشامل بصيغة PDF (`26` صفحة، `1,636,899` بايت) عبر Playwright Chromium في `دليل-صاحب-المنصة-الشامل.pdf` وحفظ تقرير التدقيق الشامل `full-platform-audit-report.md` وإطلاق الوسم الرسمي `v2.0.0`.

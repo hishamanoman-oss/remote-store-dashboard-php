@@ -37,13 +37,65 @@ test.describe('Phase 10 Commercial SaaS, Onboarding, Billing, Licensing & Showca
             });
         });
 
-        // 1. Owner logs into Arabic Light Dashboard (Default) & captures Screenshot 1
+        // 1. Owner logs into Arabic Light Dashboard (Default) & verifies UI/UX Polish + Screenshot 1 & Notification Bell
         await page.setViewportSize({ width: 1440, height: 900 });
         await loginAs(page, 'owner@demo.local', /\/dashboard/);
         await page.waitForLoadState('networkidle');
         await page.waitForTimeout(800);
         await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+
+        // Verify formal executive KPI card styling (crisp white surface in Light mode)
+        const netSalesBgLight = await page.getByTestId('kpi-net-sales').evaluate((el) => getComputedStyle(el).backgroundColor);
+        expect(netSalesBgLight).toBe('rgb(255, 255, 255)');
+
+        // Verify sticky desktop sidebar stays pinned when scrolling >= 600px
+        const scrollInfo = await page.evaluate(async () => {
+            window.scrollTo(0, 700);
+            await new Promise((r) => setTimeout(r, 150));
+            const sidebar = document.querySelector('[data-testid="app-sidebar"]');
+            const rect = sidebar.getBoundingClientRect();
+            return {
+                scrollY: window.scrollY,
+                sidebarTop: Math.round(rect.top),
+                sidebarHeight: Math.round(rect.height),
+                position: getComputedStyle(sidebar).position,
+            };
+        });
+        expect(scrollInfo.scrollY).toBeGreaterThanOrEqual(600);
+        expect(scrollInfo.position).toBe('sticky');
+        expect(scrollInfo.sidebarTop).toBe(0);
+        await page.evaluate(() => window.scrollTo(0, 0));
+        await page.waitForTimeout(200);
+
         await page.screenshot({ path: path.join(screenshotsDir, 'dashboard-ar-light.png'), fullPage: true });
+
+        // Verify Notification Bell dropdown renders strictly ABOVE sidebar in Arabic RTL & captures notification-bell-open.png
+        await page.getByTestId('header-bell-btn').click();
+        const bellDropdown = page.getByTestId('header-bell-dropdown');
+        await expect(bellDropdown).toBeVisible({ timeout: 10000 });
+        const bellLayerRtl = await page.evaluate(() => {
+            const header = document.querySelector('[data-testid="app-header"]');
+            const sidebar = document.querySelector('[data-testid="app-sidebar"]');
+            const dropdown = document.querySelector('[data-testid="header-bell-dropdown"]');
+            const box = dropdown.getBoundingClientRect();
+            const hit = document.elementFromPoint(box.left + box.width / 2, box.top + 24);
+            return {
+                headerZ: parseInt(getComputedStyle(header).zIndex || '0', 10),
+                sidebarZ: parseInt(getComputedStyle(sidebar).zIndex || '0', 10),
+                dropdownZ: parseInt(getComputedStyle(dropdown).zIndex || '0', 10),
+                inViewport: box.left >= 0 && box.right <= window.innerWidth,
+                hitInsideDropdown: dropdown.contains(hit),
+                hitInsideSidebar: sidebar.contains(hit),
+            };
+        });
+        expect(bellLayerRtl.headerZ).toBeGreaterThan(bellLayerRtl.sidebarZ);
+        expect(bellLayerRtl.inViewport).toBe(true);
+        expect(bellLayerRtl.hitInsideDropdown).toBe(true);
+        expect(bellLayerRtl.hitInsideSidebar).toBe(false);
+        await page.screenshot({ path: path.join(screenshotsDir, 'notification-bell-open.png'), fullPage: false });
+        // Close bell dropdown cleanly
+        await page.getByTestId('header-bell-btn').click();
+        await expect(bellDropdown).toBeHidden({ timeout: 5000 });
 
         // 2. Onboarding Wizard (/onboarding) 4-step flow
         await page.goto('/onboarding');
@@ -82,6 +134,30 @@ test.describe('Phase 10 Commercial SaaS, Onboarding, Billing, Licensing & Showca
         await page.waitForLoadState('networkidle');
         await expect(page.locator('html')).toHaveClass(/dark/);
         await page.waitForTimeout(800);
+
+        const netSalesBgDark = await page.getByTestId('kpi-net-sales').evaluate((el) => getComputedStyle(el).backgroundColor);
+        expect(['rgb(15, 23, 42)', 'oklch(0.208 0.042 265.755)']).toContain(netSalesBgDark);
+
+        // Verify Notification Bell dropdown layering in English LTR as well
+        await page.getByTestId('header-bell-btn').click();
+        await expect(page.getByTestId('header-bell-dropdown')).toBeVisible({ timeout: 10000 });
+        const bellLayerLtr = await page.evaluate(() => {
+            const sidebar = document.querySelector('[data-testid="app-sidebar"]');
+            const dropdown = document.querySelector('[data-testid="header-bell-dropdown"]');
+            const box = dropdown.getBoundingClientRect();
+            const hit = document.elementFromPoint(box.left + box.width / 2, box.top + 24);
+            return {
+                inViewport: box.left >= 0 && box.right <= window.innerWidth,
+                hitInsideDropdown: dropdown.contains(hit),
+                hitInsideSidebar: sidebar.contains(hit),
+            };
+        });
+        expect(bellLayerLtr.inViewport).toBe(true);
+        expect(bellLayerLtr.hitInsideDropdown).toBe(true);
+        expect(bellLayerLtr.hitInsideSidebar).toBe(false);
+        await page.getByTestId('header-bell-btn').click();
+        await expect(page.getByTestId('header-bell-dropdown')).toBeHidden({ timeout: 5000 });
+
         await page.screenshot({ path: path.join(screenshotsDir, 'dashboard-en-dark.png'), fullPage: true });
 
         // Restore Light & Arabic before Integration / Command / Reports / Mobile views
