@@ -1,183 +1,104 @@
-# لوحة متابعة المتجر والمبيعات عن بُعد (remote-store-dashboard-php)
+# Remote Business Dashboard (RBD) v2.0
 
-نظام ويب متكامل لإدارة ومتابعة المبيعات، المخزون، والعملاء عن بُعد، مبني بلغة **PHP 8.2** وقاعدة بيانات **MySQL**، بواجهة مستخدم عربية كاملة (**RTL**) ذات تصميم عصري داكن (**Dark Navy & Glassmorphism**) متجاوب مع جميع الشاشات والأجهزة المحمولة، ويعمل بدون اتصال بالإنترنت بنسبة **100% Offline**.
-
----
-
-## 📌 نظرة عامة وحالة الاستخدام الواقعية (Real-World Use Case)
-
-صُمم النظام لتلبية احتياجات المتاجر ومنافذ البيع بالتجزئة من خلال توزيع واضح للمهام والصلاحيات:
-1. **موظف المبيعات / الكاشير (Staff):**
-   - تسجيل فواتير وطلبات البيع اليومية متعددة المنتجات مع احتساب فوري للمجاميع.
-   - طباعة فواتير مبيعات عربية رسمية منسقة بضغطة زر واحدة.
-   - إضافة وتعديل بيانات العملاء والمنتجات المتاحة في المخزن.
-2. **مالك المتجر / المدير العام (Store Owner / Admin):**
-   - متابعة مؤشرات الأداء الحيوية لحظياً عن بُعد من الهاتف أو الحاسوب عبر زر التحديث المباشر (**Live Refresh**).
-   - رصد الإيرادات، إجمالي المبيعات، ومعدلات الأرباح الصافية.
-   - تنبيهات فورية للمنتجات التي وصلت للحد الأدنى من المخزون لمنع نفاد البضائع.
-   - تحليلات ورسوم بيانية أسبوعية وشهرية دقيقة لكفاءة المبيعات وتفاعل العملاء.
-   - إدارة صلاحيات المستخدمين والتحكم الكامل في إعدادات وهوية المتجر.
+<p align="center">
+  <strong>Multi-Tenant Retail & POS Analytics Platform + Secure .NET 10 Local Sync Agent</strong><br>
+  <em>منصة تحليل الأعمال المتعددة المنشآت والربط اللحظي الآمن مع أنظمة نقاط البيع المحلية</em>
+</p>
 
 ---
 
-## ✨ المميزات الرئيسية للنظام (Key Features)
+## Executive Overview | نظرة عامة تنفيذية
 
-- **لوحة متابعة تفاعلية (Live Monitoring Dashboard):** مؤشرات حية للأرباح، المبيعات اليومية، والمنتجات الحرجة مع مؤشر زمني لحظي لآخر تحديث وزر تحديث فوري بدون إعادة تحميل الصفحة بالكامل.
-- **إدارة الطلبات والمبيعات والفواتير (Orders & Arabic Invoices):**
-  - إنشاء طلبات متعددة المنتجات مع فحص آلي لتوفر المخزون.
-  - معاملات قاعدة بيانات ذرية (**Atomic PDO Transactions**) تضمن خصم الكميات من المخزن تلقائياً، وإعادة ترجيعها فوراً عند إلغاء أي طلب.
-  - فواتير مبيعات عربية رسمية قابلة للطباعة تتضمن شعار المتجر، بيانات العميل، والتفاصيل المالية.
-- **نظام صلاحيات متعدد الأدوار (Role-Based Access Control - RBAC):** فصل محكم بين صلاحيات المدير (**Admin**) وموظفي المبيعات (**Staff**).
-- **رسوم بيانية وتحليلات متقدمة (Offline Visual Charts):** مخططات بيانية تفاعلية باستخدام مكتبة **Chart.js** المحلية لرصد نمو المبيعات وتوزيع المنتجات الأكثر طلباً.
-- **بحث وتصفية وترقيم من جهة الخادم (Server-Side Search, Filter & Pagination):** بحث فوري بالاسم، الهاتف، أو رقم الطلب مع فلترة دقيقة وتصفح سلس وسريع للبيانات الضخمة.
-- **نظام تنبيهات ونوافذ تأكيد عصرية (Modern Toast Notifications & Confirm Modals):** استبدال كامل للتنبيهات التقليدية بنوافذ تأكيد زجاجية وتنبيهات عائمة تدعم تجربة المستخدم المتطورة.
-- **تصميم متجاوب بالكامل للأجهزة المحمولة (Full RTL Mobile Responsive Design):**
-  - قائمة درج جانبي منزلقة في الشاشات الصغيرة (**Drawer Sidebar**).
-  - جداول بيانات متجاوبة بتمرير أفقي ناعم للأجهزة اللمسية.
-  - نماذج إدخال مبنية بنظام **CSS Grid (1fr)** لضمان عدم انكسار الحقول في مختلف مقاسات الهواتف.
-- **عمل كامل ومستقل دون إنترنت (100% Offline Ready):** تضمين محلي لكافة الخطوط (Cairo Font)، الأيقونات (Font Awesome)، والمكتبات البرمجية دون الاعتماد على أي خوادم خارجية CDN.
+**Remote Business Dashboard (RBD) v2.0** transforms local point-of-sale and ERP databases into a real-time, multi-tenant business intelligence and controlled remote-operations platform without requiring inbound firewall ports on store networks.
+
+- **Web Platform (`platform/`):** Laravel 13.44.1, Livewire 4.4.10, Tailwind CSS v4, Chart.js, Laravel Reverb v1.14.0 WebSockets, MariaDB 11.4.
+- **Local Sync Agent (`agent/`):** `.NET 10` (`net10.0-windows`) Windows Worker Service with DPAPI credential encryption, embedded SQLite store-and-forward offline buffer, MySQL incremental/full CDC polling, and Ed25519-verified remote command execution.
+- **Zero-Float Financial Integrity:** Exact `DECIMAL(18,4)` + PHP `bcmath` calculations, immutable `inventory_ledger_entries`, and `Profit Guard` partial-cost visibility.
+- **Deployment Flexibility:** Multi-Tenant SaaS (`PLATFORM_DEPLOYMENT_MODE=saas` with plan quotas & billing records) or Self-Hosted On-Premise (`PLATFORM_DEPLOYMENT_MODE=self_hosted` with offline **Ed25519** cryptographic licensing).
 
 ---
 
-## 🛡️ معايير الأمان والبنية البرمجية (Security & Architecture)
+## Visual Showcase | لقطات حية من النظام (v2.0.0-rc1)
 
-- **الاستعلامات المهيأة (PDO Prepared Statements):** حماية مطلقة وشاملة ضد هجمات حقن قواعد البيانات (**SQL Injection**).
-- **تشفير كلمات المرور (Password Hashing):** استخدام أحدث خوارزميات التشفير عبر دوال `password_hash()` و `password_verify()`.
-- **حماية التزوير عبر المواقع (CSRF Protection):** توكن أمان فريد مشفر لكل جلسة ونموذج مدخلات، يتم التحقق منه قبل تنفيذ أي إجراء.
-- **الحماية ضد هجمات XSS:** تعقيم وتطهير كافة البيانات المخرجة عبر دالة `e()` باستخدام `htmlspecialchars(..., ENT_QUOTES, 'UTF-8')`.
-- **إدارة المتغيرات الحساسة (.env Configuration):** فصل بيانات الاتصال بقاعدة البيانات في ملف `.env` محمي ومستثنى من التتبع في Git.
-
-### المخطط العلائقي لقاعدة البيانات (Relational Schema):
-يتكون النظام من 7 جداول مترابطة بصلابة:
-1. `users`: المستخدمين وأدوارهم (`admin`, `staff`).
-2. `clients`: سجل العملاء وحالة التميز (VIP).
-3. `products`: المنتجات، الأقسام، الأسعار، والمخزون وحدود التنبيه.
-4. `orders`: الطلبات، أرقام الفواتير، والمبالغ الإجمالية والحالة.
-5. `order_items`: تفاصيل البنود والكميات والأسعار لكل طلب.
-6. `posts`: المنشورات والإعلانات الداخلية للمتجر.
-7. `settings`: إعدادات المتجر العامة، العملة، وهوية النظام.
-
----
-
-## 📸 لقطات من النظام (Screenshots)
-
-| لوحة التحكم والمراقبة عن بُعد | إدارة المبيعات والفاتورة المطبوعة |
+| Arabic RTL Light Dashboard | English LTR Dark Dashboard |
 | :---: | :---: |
-| ![لوحة التحكم](docs/screenshots/dashboard.png) | ![الفاتورة والطلبات](docs/screenshots/orders-invoice.png) |
-| *متابعة الإحصائيات والمخزون الحرج لحظياً* | *طباعة الفاتورة العربية وإدارة حالة الطلبات* |
+| ![Dashboard AR Light](docs/screenshots/v2/dashboard-ar-light.png) | ![Dashboard EN Dark](docs/screenshots/v2/dashboard-en-dark.png) |
 
-| التحليلات والرسوم البيانية | التجاوب التام مع شاشات الهواتف |
+| Integration Center | Remote Command Center |
 | :---: | :---: |
-| ![الرسوم البيانية](docs/screenshots/charts.png) | ![تجاوب الجوال](docs/screenshots/mobile.png) |
-| *مخططات تفاعلية أسبوعية وشهرية للمبيعات* | *قائمة منزلقة ونماذج مخصصة للهواتف الذكية* |
+| ![Integration Center](docs/screenshots/v2/integrations-center.png) | ![Command Center](docs/screenshots/v2/command-center.png) |
+
+| Reports & Targets Center | Mobile Responsive Dashboard |
+| :---: | :---: |
+| ![Reports Center](docs/screenshots/v2/reports-center.png) | ![Mobile Dashboard](docs/screenshots/v2/mobile-dashboard.png) |
 
 ---
 
-## 💻 التقنيات المستخدمة (Tech Stack)
+## Architecture Highlights
 
-- **Backend:** PHP 8.2 (Pure Native, Modular Architecture, PDO)
-- **Database:** MySQL 8.x / MariaDB
-- **Frontend:** Semantic HTML5, CSS3 (Modern Glassmorphism & CSS Grid), Pure JavaScript & jQuery 3.7.1
-- **Icons & Typography:** Font Awesome 6.x (Local), Cairo Google Font (Local WOFF2)
-- **Data Visualization:** Chart.js (Local)
-
----
-
-## 📂 هيكل المشروع (Project Directory Structure)
-
-```text
-remote-store-dashboard-php/
-├── api/                     # مسارات واجهات البيانات البرمجية اللحظية (AJAX Endpoints)
-│   └── dashboard_stats.php
-├── assets/                  # الأصول المنظمة والصور
-│   └── images/              # شعار المتجر والصور الرمزية
-│       ├── store-logo.png
-│       └── avatar.png
-├── charts/                  # وحدة التحليلات والرسوم البيانية
-├── clients/                 # وحدة إدارة العملاء وتصنيفات VIP
-├── config/                  # تكوينات النظام والاتصال بقاعدة البيانات PDO
-│   └── database.php
-├── Css/                     # ملفات التنسيق الموحدة والمتجاوبة
-│   ├── login.css            # تنسيق صفحة الدخول الزجاجية
-│   ├── responsive.css       # قواعد التجاوب لكافة الشاشات
-│   ├── sidebar.css          # تنسيق القائمة الجانبية الموحدة
-│   └── ui.css               # مكونات Toast ونوافذ التأكيد
-├── database/                # ملفات المخطط الأولي SQL
-├── docs/                    # التوثيق ولقطات الشاشة
-│   └── screenshots/
-├── fontawesome/             # حزمة أيقونات Font Awesome المحلية الكاملة
-├── fonts/                   # خط Cairo المحلي بجميع الأوزان
-├── includes/                # المكونات المشتركة ودوال الأمان والصلاحيات
-│   ├── auth.php             # دوال الجلسات والمصادقة والأدوار
-│   ├── security.php         # دوال CSRF و XSS والتطهير
-│   └── sidebar.php          # القائمة الجانبية الموحدة لجميع الصفحات
-├── js/                      # سكريبتات الواجهة والتنبيهات وإدارة النماذج
-│   ├── login.js
-│   └── ui.js
-├── orders/                  # وحدة إدارة المبيعات والفواتير والطباعة
-│   ├── invoice.php          # صفحة الفاتورة العربية المطبوعة
-│   └── orders.php
-├── posts/                   # إدارة المنشورات والإعلانات الداخلية
-├── Products/                # وحدة المنتجات وتنبيهات المخزون
-├── settings/                # وحدة إعدادات وهوية المتجر
-├── tests/                   # سكريبتات الفحص والتحقق الآلي الشامل
-├── .env.example             # نموذج متغيرات البيئة
-├── .gitignore               # استثناء الملفات الحساسة والمؤقتة
-├── index.php                # لوحة التحكم والمتابعة الرئيسية
-├── Login.php                # صفحة تسجيل الدخول العصرية
-├── login_process.php        # معالجة تسجيل الدخول الآمنة
-├── logout.php               # تسجيل الخروج الآمن وإنهاء الجلسة
-├── README.md                # وثيقة المشروع الشاملة
-└── setup_db.php             # مثبت قاعدة البيانات والمستخدمين الافتراضيين
+```
++-----------------------------+        HTTPS / TLS + Bearer (SHA-256)        +-------------------------------------+
+|   Store / Branch LAN        | ---------------------------------------------> |       RBD Cloud / Central Host      |
+|                             |   Idempotent Batches + Heartbeat + Command Ack |                                     |
+|  [Local POS MySQL/MariaDB]  |                                                |  Laravel 13 Platform + REST API v1  |
+|             ^               | <--------------------------------------------- |  - BelongsToTenant Global Scoping   |
+|  (mock_pos_reader / Write)  |      Ed25519-Signed Pending Write Commands     |  - PlanEntitlementService & Quotas  |
+|             |               |                                                |  - MariaDB 11.4 Immutable Ledger    |
+|  [.NET 10 RemoteSyncAgent]  |        Laravel Reverb WebSockets (8080)        |  - Livewire 4 + Chart.js + Exports  |
+|  - Windows DPAPI Encryption | <============================================> |  - Real-time Alerts & Schedules     |
+|  - SQLite Offline Queue     |                                                +-------------------------------------+
++-----------------------------+
 ```
 
 ---
 
-## 🚀 طريقة التثبيت والتشغيل المحلي (Quick Setup Guide)
+## Key Modules & Capabilities
 
-### المتطلبات الأساسية:
-- بيئة خادم محلي مثل **XAMPP** أو **WampServer** أو **Laragon** مع دعم **PHP 8.1+** أو **PHP 8.2**.
-- تفعيل ملحقات `pdo_mysql` و `mbstring` في ملف `php.ini`.
+1. **Multi-Tenant Isolation & Enterprise RBAC:** Mandatory `BelongsToTenant` global scoping, `user_branch_access` row-level branch filtering, 5 default RBAC roles + platform super-admin plane.
+2. **Canonical Commerce & Immutable Inventory Ledger:** Products, categories, variants, customers, orders, refunds, payments, and double-entry `inventory_ledger_entries` reconciled safely under MariaDB row locks.
+3. **Real-Time BI Dashboard & Chart.js:** Daily trend comparisons, branch net-sales vs collections, inventory health distribution, KPI attainment vs targets, live Reverb freshness indicators.
+4. **Integration Center & `.NET 10` Local Sync Agent:** Single-use enrollment codes, field mapping registry, live CSV imports, heartbeat/cursor monitoring, and idempotent ingestion (`/api/v1/agent/*`).
+5. **Controlled Remote Command Center:** Allow-listed write operations (`product.price.update`, `order.status.update`, `inventory.stock.adjust`) with dual-control approvals and Ed25519 signature verification on the edge agent.
+6. **Alerts, Exports & Commercial Readiness:** Rule-driven notifications, audited CSV / Excel (`.xlsx`) / PDF exports, scheduled reports, `/onboarding` 4-step wizard, `/billing` quota meters, and offline `Ed25519` Self-Hosted license CLI.
 
-### خطوات التثبيت:
-1. **استنساخ المستودع:**
+---
+
+## Quick Start (Local Standalone Runtime)
+
+1. Configure `platform/.env` from `platform/.env.example` and start MariaDB 11.4 (e.g. `127.0.0.1:3307`).
+2. Install PHP & JS dependencies and build assets:
    ```bash
-   git clone https://github.com/hishamanoman-oss/remote-store-dashboard-php.git
-   cd remote-store-dashboard-php
+   cd platform
+   composer install
+   npm ci && npm run build
+   php artisan migrate:fresh --seed
    ```
-
-2. **إعداد ملف متغيرات البيئة:**
-   انسخ ملف `.env.example` إلى `.env`:
+3. Start Laravel HTTP server and Reverb WebSocket server:
    ```bash
-   cp .env.example .env
+   php artisan reverb:start --host=127.0.0.1 --port=8080
+   php artisan serve --host=127.0.0.1 --port=8000
    ```
-   *تأكد من مطابقة بيانات الاتصال بـ MySQL (اسم المستخدم وكلمة المرور) في ملف `.env`.*
-
-3. **تثبيت وبناء قاعدة البيانات والمستخدمين تلقائياً:**
-   افتح المتصفح أو موجه الأوامر وشغّل سكريبت الإعداد:
+4. Run full automated verification:
    ```bash
-   php setup_db.php
-   ```
-   *يقوم هذا السكريبت بإنشاء قاعدة البيانات `myproject_db`، الجداول السبعة، وإدخال بيانات متجر واقعية ومستخدمين تجريبيين مشفرين بالكامل.*
-
-4. **تشغيل النظام:**
-   افتح المتصفح وانتقل إلى:
-   ```text
-   http://localhost/remote-store-dashboard-php/Login.php
+   php artisan test --no-ansi
+   npx playwright test --reporter=list
+   dotnet test ../agent/RemoteSyncAgent.sln --no-restore
    ```
 
 ---
 
-## 🔑 بيانات الدخول التجريبية (Demo Credentials)
+## Documentation Directory
 
-| الدور (Role) | البريد الإلكتروني (Email) | كلمة المرور (Password) | الصلاحيات المتاحة |
-| :--- | :--- | :--- | :--- |
-| **المدير العام (Admin)** | `admin@store.com` | `Admin@123` | كامل الصلاحيات: لوحة المراقبة، المبيعات، الفواتير، المنتجات، العملاء، التقارير، والإعدادات. |
-| **موظف المبيعات (Staff)** | `staff@store.com` | `Staff@123` | تسجيل الطلبات والمبيعات، طباعة الفواتير، إضافة العملاء والمنتجات، وعرض المنشورات. |
+- [OpenAPI 3.1 Specification](docs/api/OPENAPI_SPEC.yaml)
+- [Production Deployment Guide](docs/deployment/PRODUCTION.md) & [SaaS](platform/deploy/saas/PRODUCTION_SAAS.md) / [Self-Hosted](platform/deploy/self-hosted/PRODUCTION_SELF_HOSTED.md) Profiles
+- [Backup & Restore Drill Guide](docs/deployment/BACKUP_RESTORE.md)
+- [.NET 10 Sync Agent Setup Guide](docs/integrations/AGENT_SETUP_GUIDE.md)
+- [Connector Developer Guide](docs/integrations/CONNECTOR_DEVELOPER_GUIDE.md)
+- [Owner & Admin Guide (AR / EN)](docs/user-guide/OWNER_AND_ADMIN_GUIDE.md)
+- [Changelog](CHANGELOG.md) | [Security Policy](SECURITY.md) | [Contributing](CONTRIBUTING.md)
 
 ---
 
-## 👨‍💻 المطور (Author)
+## License
 
-- **الاسم:** هشام نعمان (Hisham Noman)
-- **حساب GitHub:** [@hishamanoman-oss](https://github.com/hishamanoman-oss)
+Released under the [MIT License](LICENSE).

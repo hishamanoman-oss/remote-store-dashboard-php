@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Presentation\Livewire;
 
 use App\Domain\Analytics\Models\PerformanceTarget;
+use App\Domain\Billing\Services\PlanEntitlementService;
 use App\Domain\Analytics\Services\InventoryIntelligenceService;
 use App\Domain\Analytics\Services\PerformanceTargetService;
 use App\Domain\Analytics\Services\SalesAnalyticsService;
@@ -12,6 +13,7 @@ use App\Domain\Organizations\Models\Branch;
 use App\Domain\Reports\Models\ScheduledReport;
 use App\Domain\Reports\Services\ReportExportService;
 use App\Domain\Tenants\Services\TenantContext;
+use DomainException;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Auth;
@@ -111,9 +113,17 @@ final class ReportsCenterWorkspace extends Component
         $target->delete();
     }
 
-    public function createScheduledReport(TenantContext $tenantContext): void
+    public function createScheduledReport(TenantContext $tenantContext, PlanEntitlementService $entitlements): void
     {
         Gate::authorize('create', ScheduledReport::class);
+
+        try {
+            $entitlements->assertFeature('scheduled_reports', $tenantContext->id());
+        } catch (DomainException $e) {
+            $this->addError('schedName', $e->getMessage());
+
+            return;
+        }
 
         $validated = $this->validate([
             'schedName' => ['required', 'string', 'max:150'],

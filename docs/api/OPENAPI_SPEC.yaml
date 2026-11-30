@@ -1,0 +1,318 @@
+openapi: 3.1.0
+info:
+  title: Remote Business Dashboard (RBD) Integration & Agent API
+  version: 2.0.0-rc1
+  description: |
+    Versioned REST ingestion, connector enrollment, signed remote command execution,
+    and HMAC webhook endpoints for Remote Business Dashboard v2.0.
+  license:
+    name: MIT
+    url: https://opensource.org/licenses/MIT
+servers:
+  - url: http://127.0.0.1:8000/api/v1
+    description: Local Development Server
+  - url: https://app.example.com/api/v1
+    description: Production SaaS / Self-Hosted Gateway
+
+tags:
+  - name: Health
+    description: Platform database, queue, and Reverb runtime health checks
+  - name: Agent Lifecycle
+    description: One-time enrollment, heartbeat reporting, and connector configuration
+  - name: Sync Ingestion
+    description: Idempotent canonical batch ingestion from Local Sync Agents
+  - name: Remote Commands
+    description: Signed Ed25519 remote command polling and execution reconciliation
+  - name: Webhooks
+    description: Generic signed HMAC-SHA256 webhook receiver
+
+components:
+  securitySchemes:
+    AgentBearerAuth:
+      type: http
+      scheme: bearer
+      description: ConnectorInstance SHA-256 hashed opaque bearer token issued during enrollment.
+    WebhookSignature:
+      type: apiKey
+      in: header
+      name: X-Webhook-Signature
+      description: HMAC-SHA256 signature prefixed with `sha256=` over the raw JSON request body.
+  schemas:
+    HealthReport:
+      type: object
+      properties:
+        status:
+          type: string
+          enum: [ok, degraded]
+        platform_db:
+          type: object
+          properties:
+            status:
+              type: string
+        mock_pos_db:
+          type: object
+          properties:
+            status:
+              type: string
+    EnrollRequest:
+      type: object
+      required: [enrollment_code, device_id, device_name]
+      properties:
+        enrollment_code:
+          type: string
+          minLength: 8
+        device_id:
+          type: string
+          maxLength: 120
+        device_name:
+          type: string
+          maxLength: 150
+        agent_version:
+          type: string
+          maxLength: 40
+        public_key_ed25519:
+          type: string
+          nullable: true
+    EnrollResponse:
+      type: object
+      properties:
+        tenant_id:
+          type: integer
+        data_source_id:
+          type: integer
+        connector_instance_id:
+          type: integer
+        bearer_token:
+          type: string
+    SyncEventInput:
+      type: object
+      required: [event_id, entity_type, external_id, payload]
+      properties:
+        event_id:
+          type: string
+          maxLength: 150
+        entity_type:
+          type: string
+          enum: [branch, warehouse, customer, product, inventory_balance, order]
+        external_id:
+          type: string
+          maxLength: 120
+        payload:
+          type: object
+          additionalProperties: true
+        cursor_table:
+          type: string
+          nullable: true
+        cursor_column:
+          type: string
+          nullable: true
+    SyncBatchRequest:
+      type: object
+      required: [events]
+      properties:
+        run_type:
+          type: string
+          enum: [full, incremental, manual]
+        async:
+          type: boolean
+        events:
+          type: array
+          minItems: 1
+          maxItems: 500
+          items:
+            $ref: '#/components/schemas/SyncEventInput'
+    CommandAckRequest:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [executing, succeeded, failed]
+        result:
+          type: object
+          nullable: true
+          additionalProperties: true
+        error_code:
+          type: string
+          maxLength: 80
+          nullable: true
+        error_message:
+          type: string
+          maxLength: 2000
+          nullable: true
+    WebhookPayload:
+      type: object
+      properties:
+        events:
+          type: array
+          items:
+            $ref: '#/components/schemas/SyncEventInput'
+
+paths:
+  /health:
+    get:
+      tags: [Health]
+      summary: Platform health and runtime dependency status
+      responses:
+        '200':
+          description: Platform DB is reachable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthReport'
+        '503':
+          description: Platform DB unavailable
+
+  /agent/enroll:
+    post:
+      tags: [Agent Lifecycle]
+      summary: Exchange one-time enrollment code for an agent bearer token
+      description: Rate-limited (10/min per IP). Enrollment codes are single-use and SHA-256 hashed at rest.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EnrollRequest'
+      responses:
+        '200':
+          description: Enrolled successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnrollResponse'
+        '401':
+          description: Invalid, used, or expired enrollment code
+        '429':
+          description: Rate limit exceeded
+
+  /agent/heartbeat:
+    post:
+      tags: [Agent Lifecycle]
+      summary: Report agent liveness, OS metadata, and local SQLite buffer depth
+      security:
+        - AgentBearerAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                agent_version:
+                  type: string
+                queued_batches:
+                  type: integer
+      responses:
+        '200':
+          description: Heartbeat acknowledged
+
+  /agent/config:
+    get:
+      tags: [Agent Lifecycle]
+      summary: Retrieve field mappings, sync cursors, and Ed25519 command signing public key
+      security:
+        - AgentBearerAuth: []
+      responses:
+        '200':
+          description: Active connector configuration and cursors
+
+  /agent/sync/batches:
+    post:
+      tags: [Sync Ingestion]
+      summary: Submit an idempotent batch of canonical POS events
+      description: Requires `Idempotency-Key` header. Rate-limited (120/min per connector instance).
+      security:
+        - AgentBearerAuth: []
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SyncBatchRequest'
+      responses:
+        '200':
+          description: Batch processed synchronously or replayed idempotently
+        '202':
+          description: Batch queued asynchronously for background processing
+        '401':
+          description: Invalid bearer token
+        '403':
+          description: Suspended tenant or invalid connector state
+        '422':
+          description: Missing Idempotency-Key or validation error
+
+  /agent/commands/pending:
+    get:
+      tags: [Remote Commands]
+      summary: Fetch dispatched remote write commands signed with Ed25519
+      security:
+        - AgentBearerAuth: []
+      responses:
+        '200':
+          description: List of pending Ed25519-signed commands
+
+  /agent/commands/{command}/ack:
+    post:
+      tags: [Remote Commands]
+      summary: Acknowledge command execution state (`executing`, `succeeded`, `failed`)
+      security:
+        - AgentBearerAuth: []
+      parameters:
+        - name: command
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommandAckRequest'
+      responses:
+        '200':
+          description: Command status updated and canonical state reconciled
+
+  /webhooks/{dataSource}:
+    post:
+      tags: [Webhooks]
+      summary: Receive a signed external webhook event batch
+      description: Requires `X-Webhook-Delivery-Id` and HMAC-SHA256 `X-Webhook-Signature` (`sha256=<hex>`).
+      parameters:
+        - name: dataSource
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: X-Webhook-Delivery-Id
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: X-Webhook-Signature
+          in: header
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WebhookPayload'
+      responses:
+        '200':
+          description: Webhook verified and processed (or duplicate delivery ignored)
+        '401':
+          description: Signature mismatch
+        '404':
+          description: Data source not found
+        '422':
+          description: Missing X-Webhook-Delivery-Id

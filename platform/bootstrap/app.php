@@ -3,6 +3,7 @@
 use App\Presentation\Http\Middleware\AuthenticateConnectorInstance;
 use App\Presentation\Http\Middleware\CheckPermission;
 use App\Presentation\Http\Middleware\EnsurePlatformAdmin;
+use App\Presentation\Http\Middleware\EnsureSubscriptionActive;
 use App\Presentation\Http\Middleware\EnsureUserIsActive;
 use App\Presentation\Http\Middleware\ResolveTenantContext;
 use App\Presentation\Http\Middleware\SecurityHeadersMiddleware;
@@ -27,6 +28,7 @@ return Application::configure(basePath: dirname(__DIR__))
             SetLocaleMiddleware::class,
             EnsureUserIsActive::class,
             ResolveTenantContext::class,
+            EnsureSubscriptionActive::class,
         ]);
 
         $middleware->api(append: [

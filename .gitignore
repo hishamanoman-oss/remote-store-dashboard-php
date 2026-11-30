@@ -15,3 +15,5 @@ agent/**/.vs/
 *.sqlite-wal
 *.db
 agent/runtime-data/
+agent/artifacts/
+platform/storage/backups/

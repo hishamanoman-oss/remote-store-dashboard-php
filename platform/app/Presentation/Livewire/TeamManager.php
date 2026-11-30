@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace App\Presentation\Livewire;
 
 use App\Application\Services\AuditLogger;
+use App\Domain\Billing\Services\PlanEntitlementService;
 use App\Domain\Identity\Models\Role;
 use App\Domain\Identity\Models\TenantMembership;
 use App\Domain\Organizations\Models\Branch;
 use App\Domain\Organizations\Models\UserBranchAccess;
 use App\Domain\Tenants\Services\TenantContext;
 use App\Models\User;
+use DomainException;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -87,7 +89,7 @@ final class TeamManager extends Component
         $this->showMemberModal = true;
     }
 
-    public function saveMember(TenantContext $tenantContext, AuditLogger $audit): void
+    public function saveMember(TenantContext $tenantContext, AuditLogger $audit, PlanEntitlementService $entitlements): void
     {
         $tenantId = $tenantContext->id();
 
@@ -130,6 +132,14 @@ final class TeamManager extends Component
             ]);
         } else {
             Gate::authorize('manage', TenantMembership::class);
+
+            try {
+                $entitlements->assertQuota('users', $tenantId);
+            } catch (DomainException $e) {
+                $this->addError('memberEmail', $e->getMessage());
+
+                return;
+            }
 
             $validated = $this->validate([
                 'memberName' => ['required', 'string', 'max:120'],

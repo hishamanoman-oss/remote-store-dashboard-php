@@ -234,6 +234,21 @@
                                     <span x-show="!collapsed" class="truncate">{{ __('ui.nav_alerts') }}</span>
                                 </a>
                             </li>
+
+                            @if ($ctx->hasPermission('settings.manage'))
+                                <li>
+                                    <a href="{{ route('billing.index') }}" data-testid="nav-billing" class="flex items-center gap-3 rounded-lg px-3 py-2 font-medium transition {{ request()->routeIs('billing.index') ? 'bg-sky-600 text-white' : 'text-slate-300 hover:bg-slate-900 hover:text-white' }}">
+                                        <svg class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"/></svg>
+                                        <span x-show="!collapsed" class="truncate">{{ __('ui.nav_billing') }}</span>
+                                    </a>
+                                </li>
+                                <li>
+                                    <a href="{{ route('onboarding.index') }}" data-testid="nav-onboarding" class="flex items-center gap-3 rounded-lg px-3 py-2 font-medium transition {{ request()->routeIs('onboarding.index') ? 'bg-sky-600 text-white' : 'text-slate-300 hover:bg-slate-900 hover:text-white' }}">
+                                        <svg class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+                                        <span x-show="!collapsed" class="truncate">{{ __('ui.nav_onboarding') }}</span>
+                                    </a>
+                                </li>
+                            @endif
                         </ul>
                     </div>
                 @endif

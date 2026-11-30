@@ -28,12 +28,14 @@
                 <th class="px-4 py-3 text-start">{{ __('ui.currency') }}</th>
                 <th class="px-4 py-3 text-start">{{ __('ui.branches_count') }}</th>
                 <th class="px-4 py-3 text-start">{{ __('ui.members_count') }}</th>
+                <th class="px-4 py-3 text-start">{{ __('ui.current_plan') }}</th>
                 <th class="px-4 py-3 text-start">{{ __('ui.status') }}</th>
                 <th class="px-4 py-3 text-end">{{ __('ui.actions') }}</th>
             </tr>
         </x-slot:head>
 
         @foreach ($tenants as $t)
+            @php $sub = $subscriptionsByTenant->get($t->id); @endphp
             <tr data-testid="platform-tenant-row-{{ $t->slug }}">
                 <td class="px-4 py-3 font-medium">{{ $t->name }}</td>
                 <td class="px-4 py-3 font-mono text-xs">{{ $t->slug }}</td>
@@ -41,23 +43,81 @@
                 <td class="px-4 py-3 font-mono">{{ $t->branches_count }}</td>
                 <td class="px-4 py-3 font-mono">{{ $t->memberships_count }}</td>
                 <td class="px-4 py-3">
+                    <div class="flex flex-wrap items-center gap-1.5">
+                        <select wire:model="tenantPlans.{{ $t->id }}" data-testid="tenant-plan-select-{{ $t->slug }}" class="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs dark:border-slate-700 dark:bg-slate-950">
+                            @foreach ($plans as $plan)
+                                <option value="{{ $plan->code }}">{{ $plan->code }}</option>
+                            @endforeach
+                        </select>
+                        <button type="button" wire:click="changeTenantPlan({{ $t->id }})" data-testid="tenant-plan-save-{{ $t->slug }}" class="rounded-lg border border-slate-200 px-2 py-1 text-[11px] font-semibold hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800">
+                            {{ __('ui.update') }}
+                        </button>
+                        <x-ui.status-badge :variant="($sub?->status ?? 'active') === 'suspended' ? 'error' : 'live'" :dot="false">
+                            {{ $sub?->status ?? 'active' }}
+                        </x-ui.status-badge>
+                    </div>
+                </td>
+                <td class="px-4 py-3">
                     <x-ui.status-badge :variant="$t->status">{{ __('ui.'.$t->status) }}</x-ui.status-badge>
                 </td>
                 <td class="px-4 py-3 text-end">
-                    <button
-                        type="button"
-                        wire:click="toggleTenantStatus({{ $t->id }})"
-                        class="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
-                    >
-                        {{ $t->status === 'active' ? __('ui.deactivate') : __('ui.activate') }}
-                    </button>
+                    <div class="inline-flex flex-wrap items-center justify-end gap-1.5">
+                        <button
+                            type="button"
+                            wire:click="toggleSubscriptionStatus({{ $t->id }})"
+                            data-testid="toggle-sub-{{ $t->slug }}"
+                            class="rounded-lg border border-amber-300 px-2.5 py-1 text-xs font-medium text-amber-700 hover:bg-amber-50 dark:border-amber-800 dark:text-amber-300 dark:hover:bg-amber-950/30"
+                        >
+                            {{ ($sub?->status ?? 'active') === 'suspended' ? __('ui.reactivate_subscription') : __('ui.suspend_subscription') }}
+                        </button>
+                        <button
+                            type="button"
+                            wire:click="toggleTenantStatus({{ $t->id }})"
+                            class="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
+                        >
+                            {{ $t->status === 'active' ? __('ui.deactivate') : __('ui.activate') }}
+                        </button>
+                    </div>
                 </td>
             </tr>
         @endforeach
     </x-ui.data-table>
 
     <section class="space-y-3">
-        <h2 class="text-sm font-bold uppercase tracking-wide text-slate-600 dark:text-slate-300">{{ __('ui.license_registry') }}</h2>
+        <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <h2 class="text-sm font-bold uppercase tracking-wide text-slate-600 dark:text-slate-300">{{ __('ui.license_registry') }}</h2>
+            <x-ui.status-badge :variant="$hasLicenseKeyConfigured ? 'live' : 'delayed'" :dot="false">
+                {{ $hasLicenseKeyConfigured ? __('ui.license_pubkey_configured') : __('ui.license_pubkey_missing') }}
+            </x-ui.status-badge>
+        </div>
+
+        @if ($canIssueLicense)
+            <form wire:submit="issueLicense" class="grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 text-xs shadow-xs sm:grid-cols-4 dark:border-slate-800 dark:bg-slate-900">
+                <div>
+                    <label class="block font-semibold text-slate-600 dark:text-slate-300">{{ __('ui.tenant_name') }}</label>
+                    <select wire:model="licenseTenantId" class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 dark:border-slate-700 dark:bg-slate-950">
+                        <option value="">Instance-Wide</option>
+                        @foreach ($tenants as $t)
+                            <option value="{{ $t->id }}">{{ $t->name }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div>
+                    <label class="block font-semibold text-slate-600 dark:text-slate-300">{{ __('ui.edition') }}</label>
+                    <input type="text" wire:model="licenseEdition" class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono dark:border-slate-700 dark:bg-slate-950">
+                </div>
+                <div>
+                    <label class="block font-semibold text-slate-600 dark:text-slate-300">{{ __('ui.validity_days') }}</label>
+                    <input type="number" wire:model="licenseDays" min="1" max="3650" class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono dark:border-slate-700 dark:bg-slate-950">
+                </div>
+                <div class="flex items-end">
+                    <button type="submit" data-testid="issue-license-btn" class="w-full rounded-xl bg-sky-700 px-4 py-2 font-semibold text-white hover:bg-sky-600">
+                        {{ __('ui.issue_license') }}
+                    </button>
+                </div>
+            </form>
+        @endif
+
         <x-ui.data-table :empty="$licenses->isEmpty()" :empty-message="__('ui.no_licenses')">
             <x-slot:head>
                 <tr>
@@ -66,16 +126,22 @@
                     <th class="px-4 py-3 text-start">{{ __('ui.tenant_name') }}</th>
                     <th class="px-4 py-3 text-start">{{ __('ui.expires_at') }}</th>
                     <th class="px-4 py-3 text-start">{{ __('ui.status') }}</th>
+                    <th class="px-4 py-3 text-end">{{ __('ui.actions') }}</th>
                 </tr>
             </x-slot:head>
             @foreach ($licenses as $lic)
-                <tr>
+                <tr data-testid="license-row-{{ $lic->license_key_id }}">
                     <td class="px-4 py-3 font-mono text-xs">{{ $lic->license_key_id }}</td>
                     <td class="px-4 py-3">{{ $lic->edition }}</td>
                     <td class="px-4 py-3">{{ $lic->tenant?->name ?? 'Instance-Wide' }}</td>
                     <td class="px-4 py-3 font-mono text-xs">{{ $lic->expires_at?->format('Y-m-d') }}</td>
                     <td class="px-4 py-3">
                         <x-ui.status-badge :variant="$lic->status === 'active' ? 'active' : 'error'">{{ $lic->status }}</x-ui.status-badge>
+                    </td>
+                    <td class="px-4 py-3 text-end">
+                        <button type="button" wire:click="verifyLicense({{ $lic->id }})" data-testid="verify-license-{{ $lic->license_key_id }}" class="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800">
+                            {{ __('ui.verify_license') }}
+                        </button>
                     </td>
                 </tr>
             @endforeach

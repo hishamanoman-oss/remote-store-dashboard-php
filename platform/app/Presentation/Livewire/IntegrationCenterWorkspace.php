@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Presentation\Livewire;
 
 use App\Application\Services\AuditLogger;
+use App\Domain\Billing\Services\PlanEntitlementService;
 use App\Domain\Integrations\Models\ConnectorInstance;
 use App\Domain\Integrations\Models\DataSource;
 use App\Domain\Integrations\Models\FieldMapping;
@@ -15,6 +16,7 @@ use App\Domain\Synchronization\Services\ReconciliationService;
 use App\Domain\Synchronization\Services\SyncIngestionService;
 use App\Domain\Tenants\Services\TenantContext;
 use App\Infrastructure\Connectors\LocalMysqlReadOnlyConnector;
+use DomainException;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
@@ -111,9 +113,17 @@ final class IntegrationCenterWorkspace extends Component
         $this->showCreateSourceModal = true;
     }
 
-    public function saveSource(AuditLogger $audit): void
+    public function saveSource(AuditLogger $audit, PlanEntitlementService $entitlements): void
     {
         Gate::authorize('manage', DataSource::class);
+
+        try {
+            $entitlements->assertQuota('data_sources');
+        } catch (DomainException $e) {
+            $this->addError('sourceName', $e->getMessage());
+
+            return;
+        }
 
         $validated = $this->validate([
             'sourceName' => ['required', 'string', 'max:150'],

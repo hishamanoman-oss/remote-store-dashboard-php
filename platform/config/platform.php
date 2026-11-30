@@ -14,10 +14,11 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Ed25519 Self-Hosted License Verification Public Key (Base64)
+    | Ed25519 Self-Hosted License Verification Keys (Base64)
     |--------------------------------------------------------------------------
     */
     'license_public_key' => env('PLATFORM_LICENSE_PUBLIC_KEY', ''),
+    'license_private_key' => env('PLATFORM_LICENSE_PRIVATE_KEY', ''),
 
     /*
     |--------------------------------------------------------------------------

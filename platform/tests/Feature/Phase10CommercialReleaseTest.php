@@ -1,0 +1,279 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature;
+
+use App\Domain\Billing\Models\Subscription;
+use App\Domain\Billing\Models\SubscriptionPlan;
+use App\Domain\Billing\Services\PlanEntitlementService;
+use App\Domain\Identity\Models\TenantMembership;
+use App\Domain\Tenants\Models\License;
+use App\Domain\Tenants\Models\Tenant;
+use App\Domain\Tenants\Services\Ed25519LicenseService;
+use App\Domain\Tenants\Services\TenantContext;
+use App\Models\User;
+use App\Presentation\Livewire\BillingAndUsageWorkspace;
+use App\Presentation\Livewire\BranchesManager;
+use App\Presentation\Livewire\PlatformTenantsManager;
+use App\Presentation\Livewire\TenantOnboardingWorkspace;
+use Database\Seeders\DevelopmentDemoSeeder;
+use DomainException;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Livewire\Livewire;
+use Tests\TestCase;
+
+final class Phase10CommercialReleaseTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->seed(DevelopmentDemoSeeder::class);
+    }
+
+    public function test_plan_entitlement_service_enforces_starter_quotas_and_features_while_enterprise_allows(): void
+    {
+        $tenantContext = app(TenantContext::class);
+        $entitlements = app(PlanEntitlementService::class);
+
+        $starter = SubscriptionPlan::query()->where('code', 'starter')->firstOrFail();
+        $enterprise = SubscriptionPlan::query()->where('code', 'enterprise')->firstOrFail();
+
+        $tenantB = $tenantContext->runWithoutTenantScope(
+            fn () => Tenant::query()->where('slug', 'horizon-retail')->firstOrFail()
+        );
+
+        $tenantContext->bind($tenantB);
+        $subB = $entitlements->latestSubscription($tenantB->id);
+        $this->assertNotNull($subB);
+
+        // Downgrade Horizon Retail (1 branch, 1 warehouse) to Starter plan (limit 1 branch, 1 warehouse, no remote_commands)
+        $subB->forceFill(['subscription_plan_id' => $starter->id])->save();
+
+        // Branches quota exceeded on Starter
+        try {
+            $entitlements->assertQuota('branches', $tenantB->id);
+            $this->fail('Expected starter branch quota exception was not thrown.');
+        } catch (DomainException $e) {
+            $this->assertStringContainsString('1 / 1', $e->getMessage());
+        }
+
+        // Warehouses quota exceeded on Starter
+        try {
+            $entitlements->assertQuota('warehouses', $tenantB->id);
+            $this->fail('Expected starter warehouse quota exception was not thrown.');
+        } catch (DomainException $e) {
+            $this->assertStringContainsString('1 / 1', $e->getMessage());
+        }
+
+        // Feature gating on Starter: remote_commands and scheduled_reports blocked
+        $this->expectException(DomainException::class);
+        $entitlements->assertFeature('remote_commands', $tenantB->id);
+
+        // Upgrade back to Enterprise allows quotas and features
+        $subB->forceFill(['subscription_plan_id' => $enterprise->id])->save();
+        $entitlements->assertQuota('branches', $tenantB->id);
+        $entitlements->assertFeature('remote_commands', $tenantB->id);
+        $entitlements->assertFeature('scheduled_reports', $tenantB->id);
+    }
+
+    public function test_plan_feature_gating_for_scheduled_reports(): void
+    {
+        $tenantContext = app(TenantContext::class);
+        $entitlements = app(PlanEntitlementService::class);
+        $starter = SubscriptionPlan::query()->where('code', 'starter')->firstOrFail();
+        $tenantB = $tenantContext->runWithoutTenantScope(
+            fn () => Tenant::query()->where('slug', 'horizon-retail')->firstOrFail()
+        );
+
+        $subB = $entitlements->latestSubscription($tenantB->id);
+        $subB->forceFill(['subscription_plan_id' => $starter->id])->save();
+
+        $this->expectException(DomainException::class);
+        $entitlements->assertFeature('scheduled_reports', $tenantB->id);
+    }
+
+    public function test_suspended_subscription_blocks_tenant_routes_without_impacting_other_tenants(): void
+    {
+        $tenantContext = app(TenantContext::class);
+        $tenantA = $tenantContext->runWithoutTenantScope(
+            fn () => Tenant::query()->where('slug', 'al-noor-trading')->firstOrFail()
+        );
+        $tenantB = $tenantContext->runWithoutTenantScope(
+            fn () => Tenant::query()->where('slug', 'horizon-retail')->firstOrFail()
+        );
+        $owner = User::query()->where('email', 'owner@demo.local')->firstOrFail();
+
+        $subA = Subscription::query()->withoutGlobalScopes()->where('tenant_id', $tenantA->id)->latest('id')->firstOrFail();
+        $subA->forceFill(['status' => 'suspended'])->save();
+
+        // Owner on Tenant A is redirected away from /dashboard to /billing, and /billing itself stays accessible
+        $this->actingAs($owner)
+            ->withSession(['active_tenant_id' => $tenantA->id])
+            ->get('/dashboard')
+            ->assertRedirect(route('billing.index'));
+
+        $this->actingAs($owner)
+            ->withSession(['active_tenant_id' => $tenantA->id])
+            ->get('/billing')
+            ->assertOk()
+            ->assertSee('data-testid="subscription-suspended-banner"', false);
+
+        // Switching the same owner to Tenant B operates completely unaffected
+        $this->actingAs($owner)
+            ->withSession(['active_tenant_id' => $tenantB->id])
+            ->get('/dashboard')
+            ->assertOk();
+    }
+
+    public function test_ed25519_license_cli_issue_verify_and_tamper_detection(): void
+    {
+        $keys = app(Ed25519LicenseService::class)->generateKeyPair();
+        config([
+            'platform.license_private_key' => $keys['secret_key'],
+            'platform.license_public_key' => $keys['public_key'],
+        ]);
+
+        $this->artisan('platform:license:issue', [
+            '--tenant' => 'al-noor-trading',
+            '--edition' => 'enterprise_self_hosted',
+            '--days' => 180,
+        ])->assertSuccessful();
+
+        $license = License::query()->latest('id')->firstOrFail();
+        $this->assertSame('enterprise_self_hosted', $license->edition);
+        $this->assertTrue($license->expires_at->greaterThan($license->issued_at));
+
+        $this->artisan('platform:license:verify', [
+            '--key-id' => $license->license_key_id,
+        ])->assertSuccessful();
+
+        // Tamper payload -> verification MUST fail
+        $tampered = $license->payload_json;
+        $tampered['edition'] = 'tampered_unlimited';
+        $license->forceFill(['payload_json' => $tampered])->save();
+
+        $this->artisan('platform:license:verify', [
+            '--key-id' => $license->license_key_id,
+        ])->assertFailed();
+    }
+
+    public function test_onboarding_wizard_and_billing_workspace_authorization_and_flows(): void
+    {
+        $owner = User::query()->where('email', 'owner@demo.local')->firstOrFail();
+        $observer = User::query()->where('email', 'observer@alnoor.local')->firstOrFail();
+
+        $tenantA = app(TenantContext::class)->runWithoutTenantScope(
+            fn () => Tenant::query()->where('slug', 'al-noor-trading')->firstOrFail()
+        );
+
+        // Observer cannot access billing or onboarding
+        $this->actingAs($observer)
+            ->withSession(['active_tenant_id' => $tenantA->id])
+            ->get('/billing')
+            ->assertForbidden();
+
+        $this->actingAs($observer)
+            ->withSession(['active_tenant_id' => $tenantA->id])
+            ->get('/onboarding')
+            ->assertForbidden();
+
+        // Owner accesses both & runs wizard + plan update
+        $this->actingAs($owner)
+            ->withSession(['active_tenant_id' => $tenantA->id])
+            ->get('/billing')
+            ->assertOk();
+
+        $tenantContext = app(TenantContext::class);
+        $ownerMemA = $tenantContext->runWithoutTenantScope(fn () => TenantMembership::query()
+            ->where('tenant_id', $tenantA->id)
+            ->where('user_id', $owner->id)
+            ->firstOrFail());
+        $tenantContext->bind($tenantA, $ownerMemA);
+
+        Livewire::actingAs($owner)->test(TenantOnboardingWorkspace::class)
+            ->set('orgName', 'شركة النور التجارية المحدثة')
+            ->call('saveOrganizationStep')
+            ->assertSet('step', 2)
+            ->set('branchCode', 'ONB-TST-01')
+            ->set('branchName', 'فرع التهيئة الاختباري')
+            ->set('branchCity', 'الدمام')
+            ->set('warehouseName', 'مستودع التهيئة')
+            ->call('saveBranchStep')
+            ->assertSet('step', 3)
+            ->set('selectedPlanCode', 'business')
+            ->call('savePlanStep')
+            ->assertSet('step', 4);
+
+        Livewire::actingAs($owner)->test(BillingAndUsageWorkspace::class)
+            ->set('selectedPlanCode', 'enterprise')
+            ->call('changePlan')
+            ->assertDispatched('toast');
+
+        $this->assertDatabaseHas('branches', [
+            'tenant_id' => $tenantA->id,
+            'code' => 'ONB-TST-01',
+        ]);
+    }
+
+    public function test_platform_admin_can_manage_subscriptions_and_issue_ed25519_licenses(): void
+    {
+        $keys = app(Ed25519LicenseService::class)->generateKeyPair();
+        config([
+            'platform.license_private_key' => $keys['secret_key'],
+            'platform.license_public_key' => $keys['public_key'],
+        ]);
+
+        $admin = User::query()->where('email', 'admin@platform.local')->firstOrFail();
+        $tenantA = app(TenantContext::class)->runWithoutTenantScope(
+            fn () => Tenant::query()->where('slug', 'al-noor-trading')->firstOrFail()
+        );
+
+        $this->actingAs($admin);
+
+        Livewire::test(PlatformTenantsManager::class)
+            ->set("tenantPlans.{$tenantA->id}", 'business')
+            ->call('changeTenantPlan', $tenantA->id)
+            ->set('licenseTenantId', $tenantA->id)
+            ->set('licenseEdition', 'enterprise_self_hosted')
+            ->set('licenseDays', 365)
+            ->call('issueLicense')
+            ->assertDispatched('toast');
+
+        $latestLicense = License::query()->latest('id')->firstOrFail();
+        Livewire::test(PlatformTenantsManager::class)
+            ->call('verifyLicense', $latestLicense->id)
+            ->assertDispatched('toast');
+
+        // Also test BranchesManager quota blocking when tenant A switched to starter with >1 branch
+        $starter = SubscriptionPlan::query()->where('code', 'starter')->firstOrFail();
+        Subscription::query()->withoutGlobalScopes()
+            ->where('tenant_id', $tenantA->id)
+            ->latest('id')
+            ->firstOrFail()
+            ->forceFill(['subscription_plan_id' => $starter->id])
+            ->save();
+
+        $owner = User::query()->where('email', 'owner@demo.local')->firstOrFail();
+        $tenantContext = app(TenantContext::class);
+        $ownerMemA = $tenantContext->runWithoutTenantScope(fn () => TenantMembership::query()
+            ->where('tenant_id', $tenantA->id)
+            ->where('user_id', $owner->id)
+            ->firstOrFail());
+        $tenantContext->bind($tenantA, $ownerMemA);
+
+        Livewire::actingAs($owner)->test(BranchesManager::class)
+            ->set('branchCode', 'BLOCKED-BR')
+            ->set('branchName', 'Blocked Branch')
+            ->set('branchCity', 'Riyadh')
+            ->call('saveBranch')
+            ->assertHasErrors(['branchCode']);
+
+        $this->assertDatabaseMissing('branches', [
+            'tenant_id' => $tenantA->id,
+            'code' => 'BLOCKED-BR',
+        ]);
+    }
+}

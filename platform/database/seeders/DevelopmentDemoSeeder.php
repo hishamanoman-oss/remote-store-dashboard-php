@@ -6,6 +6,9 @@ namespace Database\Seeders;
 
 use App\Domain\Alerts\Models\NotificationRule;
 use App\Domain\Analytics\Models\PerformanceTarget;
+use App\Domain\Billing\Models\BillingRecord;
+use App\Domain\Billing\Models\Subscription;
+use App\Domain\Billing\Models\SubscriptionPlan;
 use App\Domain\Customers\Models\Customer;
 use App\Domain\Finance\Services\FinancialMetricsService;
 use App\Domain\Identity\Models\Role;
@@ -262,8 +265,12 @@ final class DevelopmentDemoSeeder extends Seeder
 
             // 10. Sample Signed Ed25519 Self-Hosted License Record
             if (License::query()->where('license_key_id', 'LIC-DEMO-2026-001')->doesntExist()) {
-                $keys = $licenseService->generateKeyPair();
-                $issuedAt = now()->utc();
+                $privateKey = (string) config('platform.license_private_key', '');
+                if ($privateKey === '') {
+                    $privateKey = $licenseService->generateKeyPair()['secret_key'];
+                }
+
+                $issuedAt = now()->utc()->toImmutable();
                 $expiresAt = $issuedAt->addYear();
                 $payload = [
                     'license_key_id' => 'LIC-DEMO-2026-001',
@@ -273,7 +280,7 @@ final class DevelopmentDemoSeeder extends Seeder
                     'issued_at' => $issuedAt->toIso8601String(),
                     'expires_at' => $expiresAt->toIso8601String(),
                 ];
-                $sig = $licenseService->signPayload($payload, $keys['secret_key']);
+                $sig = $licenseService->signPayload($payload, $privateKey);
 
                 License::query()->create([
                     'tenant_id' => $tenantA->id,
@@ -286,6 +293,93 @@ final class DevelopmentDemoSeeder extends Seeder
                     'expires_at' => $expiresAt,
                     'verified_at' => now(),
                 ]);
+            }
+
+            // 10B. Commercial SaaS Subscription Plans & Tenant Subscriptions
+            $starterPlan = SubscriptionPlan::query()->updateOrCreate(
+                ['code' => 'starter'],
+                [
+                    'name_en' => 'Starter',
+                    'name_ar' => 'الباقة الأساسية',
+                    'description_en' => 'Single-branch POS analytics for small retail.',
+                    'description_ar' => 'تحليلات فرع واحد لمتاجر التجزئة الناشئة.',
+                    'monthly_price_reference' => '299.0000',
+                    'currency_code' => 'SAR',
+                    'max_users' => 3,
+                    'max_branches' => 1,
+                    'max_warehouses' => 1,
+                    'max_data_sources' => 1,
+                    'features_json' => ['dashboard_realtime', 'csv_exports'],
+                    'is_active' => true,
+                    'sort_order' => 1,
+                ]
+            );
+
+            $businessPlan = SubscriptionPlan::query()->updateOrCreate(
+                ['code' => 'business'],
+                [
+                    'name_en' => 'Business',
+                    'name_ar' => 'باقة الأعمال',
+                    'description_en' => 'Multi-branch synchronization, alerts, and scheduled reports.',
+                    'description_ar' => 'ربط متعدد الفروع وتنبيهات وتقارير مجدولة وأوامر عن بُعد.',
+                    'monthly_price_reference' => '799.0000',
+                    'currency_code' => 'SAR',
+                    'max_users' => 15,
+                    'max_branches' => 5,
+                    'max_warehouses' => 10,
+                    'max_data_sources' => 5,
+                    'features_json' => ['dashboard_realtime', 'csv_exports', 'remote_commands', 'scheduled_reports'],
+                    'is_active' => true,
+                    'sort_order' => 2,
+                ]
+            );
+
+            $enterprisePlan = SubscriptionPlan::query()->updateOrCreate(
+                ['code' => 'enterprise'],
+                [
+                    'name_en' => 'Enterprise',
+                    'name_ar' => 'باقة المؤسسات',
+                    'description_en' => 'High-volume multi-warehouse BI, CDC ready & custom RBAC.',
+                    'description_ar' => 'تحليلات ومستودعات موسعة مع دعم CDC وصلاحيات مخصصة.',
+                    'monthly_price_reference' => '1999.0000',
+                    'currency_code' => 'SAR',
+                    'max_users' => 100,
+                    'max_branches' => 50,
+                    'max_warehouses' => 100,
+                    'max_data_sources' => 25,
+                    'features_json' => ['dashboard_realtime', 'csv_exports', 'remote_commands', 'scheduled_reports', 'cdc_binlog', 'custom_roles'],
+                    'is_active' => true,
+                    'sort_order' => 3,
+                ]
+            );
+
+            foreach ([$tenantA, $tenantB] as $idx => $seededTenant) {
+                $sub = Subscription::query()->where('tenant_id', $seededTenant->id)->latest('id')->first();
+                if ($sub === null) {
+                    $sub = Subscription::query()->create([
+                        'tenant_id' => $seededTenant->id,
+                        'subscription_plan_id' => $enterprisePlan->id,
+                        'status' => 'active',
+                        'starts_at' => now()->startOfMonth(),
+                        'ends_at' => now()->addYear(),
+                    ]);
+                }
+
+                $invNo = 'INV-DEMO-2026-00'.($idx + 1);
+                BillingRecord::query()->updateOrCreate(
+                    ['invoice_number' => $invNo],
+                    [
+                        'tenant_id' => $seededTenant->id,
+                        'subscription_id' => $sub->id,
+                        'amount' => $enterprisePlan->monthly_price_reference,
+                        'currency_code' => 'SAR',
+                        'status' => 'paid',
+                        'period_start' => now()->startOfMonth()->toDateString(),
+                        'period_end' => now()->endOfMonth()->toDateString(),
+                        'issued_at' => now()->startOfMonth(),
+                        'paid_at' => now()->startOfMonth()->addDay(),
+                    ]
+                );
             }
         });
 

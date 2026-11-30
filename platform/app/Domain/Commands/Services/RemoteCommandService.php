@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Commands\Services;
 
 use App\Application\Services\AuditLogger;
+use App\Domain\Billing\Services\PlanEntitlementService;
 use App\Domain\Commands\Models\CommandApproval;
 use App\Domain\Commands\Models\CommandAttempt;
 use App\Domain\Commands\Models\RemoteCommand;
@@ -48,6 +49,7 @@ final class RemoteCommandService
         private readonly Ed25519CommandSigner $signer,
         private readonly AuditLogger $audit,
         private readonly InventoryLedgerService $inventoryLedger,
+        private readonly PlanEntitlementService $entitlements,
     ) {}
 
     /**
@@ -65,6 +67,8 @@ final class RemoteCommandService
         if (! $this->tenantContext->hasPermission('commands.request')) {
             throw new DomainException('Missing required permission [commands.request].');
         }
+
+        $this->entitlements->assertFeature('remote_commands', $this->tenantContext->id());
 
         if ((int) $source->tenant_id !== $this->tenantContext->id()) {
             throw new DomainException('Data source does not belong to active tenant.');

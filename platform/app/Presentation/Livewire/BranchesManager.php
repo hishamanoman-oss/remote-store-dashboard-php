@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace App\Presentation\Livewire;
 
 use App\Application\Services\AuditLogger;
+use App\Domain\Billing\Services\PlanEntitlementService;
 use App\Domain\Organizations\Models\Branch;
 use App\Domain\Organizations\Models\Warehouse;
 use App\Domain\Tenants\Services\TenantContext;
+use DomainException;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
@@ -114,7 +116,7 @@ final class BranchesManager extends Component
         $this->showBranchModal = true;
     }
 
-    public function saveBranch(TenantContext $tenantContext, AuditLogger $audit): void
+    public function saveBranch(TenantContext $tenantContext, AuditLogger $audit, PlanEntitlementService $entitlements): void
     {
         $tenantId = $tenantContext->id();
 
@@ -123,6 +125,13 @@ final class BranchesManager extends Component
             Gate::authorize('update', $branch);
         } else {
             Gate::authorize('create', Branch::class);
+            try {
+                $entitlements->assertQuota('branches', $tenantId);
+            } catch (DomainException $e) {
+                $this->addError('branchCode', $e->getMessage());
+
+                return;
+            }
             $branch = null;
         }
 
@@ -192,9 +201,17 @@ final class BranchesManager extends Component
         $this->showWarehouseModal = true;
     }
 
-    public function saveWarehouse(TenantContext $tenantContext, AuditLogger $audit): void
+    public function saveWarehouse(TenantContext $tenantContext, AuditLogger $audit, PlanEntitlementService $entitlements): void
     {
         $tenantId = $tenantContext->id();
+
+        try {
+            $entitlements->assertQuota('warehouses', $tenantId);
+        } catch (DomainException $e) {
+            $this->addError('warehouseCode', $e->getMessage());
+
+            return;
+        }
 
         $validated = $this->validate([
             'warehouseBranchId' => ['required', 'integer', 'exists:branches,id'],

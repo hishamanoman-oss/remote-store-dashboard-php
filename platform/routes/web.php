@@ -8,6 +8,7 @@ use App\Presentation\Http\Controllers\Web\OrderInvoiceController;
 use App\Presentation\Http\Controllers\Web\ReportDownloadController;
 use App\Presentation\Http\Controllers\Web\SystemStatusController;
 use App\Presentation\Livewire\AlertsCenterWorkspace;
+use App\Presentation\Livewire\BillingAndUsageWorkspace;
 use App\Presentation\Livewire\BranchesManager;
 use App\Presentation\Livewire\BusinessDashboardWorkspace;
 use App\Presentation\Livewire\CommandCenterWorkspace;
@@ -20,6 +21,7 @@ use App\Presentation\Livewire\PlatformTenantsManager;
 use App\Presentation\Livewire\ProductsCatalogWorkspace;
 use App\Presentation\Livewire\ReportsCenterWorkspace;
 use App\Presentation\Livewire\TeamManager;
+use App\Presentation\Livewire\TenantOnboardingWorkspace;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
@@ -110,6 +112,14 @@ Route::middleware(['auth', 'active.user', 'tenant.context'])->group(function ():
 
     Route::get('/alerts', AlertsCenterWorkspace::class)
         ->name('alerts.index');
+
+    Route::get('/onboarding', TenantOnboardingWorkspace::class)
+        ->middleware('permission:settings.manage')
+        ->name('onboarding.index');
+
+    Route::get('/billing', BillingAndUsageWorkspace::class)
+        ->middleware('permission:settings.manage')
+        ->name('billing.index');
 
     Route::get('/platform/tenants', PlatformTenantsManager::class)
         ->middleware('platform.admin')

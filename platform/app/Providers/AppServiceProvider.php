@@ -10,6 +10,10 @@ use App\Domain\Alerts\Policies\NotificationRulePolicy;
 use App\Domain\Alerts\Policies\PlatformNotificationPolicy;
 use App\Domain\Analytics\Models\PerformanceTarget;
 use App\Domain\Analytics\Policies\PerformanceTargetPolicy;
+use App\Domain\Billing\Models\BillingRecord;
+use App\Domain\Billing\Models\Subscription;
+use App\Domain\Billing\Policies\BillingRecordPolicy;
+use App\Domain\Billing\Policies\SubscriptionPolicy;
 use App\Domain\Commands\Models\RemoteCommand;
 use App\Domain\Commands\Policies\RemoteCommandPolicy;
 use App\Domain\Identity\Models\TenantMembership;
@@ -28,6 +32,7 @@ use App\Domain\Reports\Models\ScheduledReport;
 use App\Domain\Reports\Policies\ScheduledReportPolicy;
 use App\Domain\Tenants\Services\TenantContext;
 use App\Presentation\Livewire\AlertsCenterWorkspace;
+use App\Presentation\Livewire\BillingAndUsageWorkspace;
 use App\Presentation\Livewire\BranchesManager;
 use App\Presentation\Livewire\BusinessDashboardWorkspace;
 use App\Presentation\Livewire\CommandCenterWorkspace;
@@ -43,6 +48,7 @@ use App\Presentation\Livewire\ProductsCatalogWorkspace;
 use App\Presentation\Livewire\ReportsCenterWorkspace;
 use App\Presentation\Livewire\SystemStatus;
 use App\Presentation\Livewire\TeamManager;
+use App\Presentation\Livewire\TenantOnboardingWorkspace;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -70,6 +76,8 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(NotificationRule::class, NotificationRulePolicy::class);
         Gate::policy(PlatformNotification::class, PlatformNotificationPolicy::class);
         Gate::policy(ScheduledReport::class, ScheduledReportPolicy::class);
+        Gate::policy(Subscription::class, SubscriptionPolicy::class);
+        Gate::policy(BillingRecord::class, BillingRecordPolicy::class);
 
         Livewire::component('system-status', SystemStatus::class);
         Livewire::component('dashboard-overview', DashboardOverview::class);
@@ -87,6 +95,8 @@ class AppServiceProvider extends ServiceProvider
         Livewire::component('header-notification-bell', HeaderNotificationBell::class);
         Livewire::component('alerts-center-workspace', AlertsCenterWorkspace::class);
         Livewire::component('reports-center-workspace', ReportsCenterWorkspace::class);
+        Livewire::component('tenant-onboarding-workspace', TenantOnboardingWorkspace::class);
+        Livewire::component('billing-and-usage-workspace', BillingAndUsageWorkspace::class);
 
         RateLimiter::for('login', fn (Request $request): Limit => Limit::perMinute(15)->by(
             strtolower((string) $request->input('email', '')).'|'.$request->ip()
