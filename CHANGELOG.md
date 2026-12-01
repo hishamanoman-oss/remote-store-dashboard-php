@@ -2,6 +2,15 @@
 
 All notable changes to **Remote Business Dashboard (RBD)** are documented in this file.
 
+## [2.0.1] - 2026-12-01
+
+### Added & Improved
+- **Platform Super Admin Tenant & Owner Management (`/platform/tenants`):** Added optional initial `tenant_owner` onboarding fields in the Create Tenant modal, an **Assign Owner** workflow for existing tenants (new user creation or existing email linkage with automatic `manage` branch access and `audit_logs`), and a unified **Edit Tenant & Owner** support modal inside `PlatformTenantsManager`.
+- **Dynamic Multi-Schema Connector & `.NET 10` Agent Support:** Generalized `IntegrationCenterWorkspace`, `SyncIngestionService`, `ReconciliationService`, `IncrementalPollingCaptureProvider`, `MySqlPosCommandTargetWriter`, `SyncWorkerService`, and `CommandExecutionService` to connect custom MySQL schemas dynamically via `/api/v1/agent/config`, alongside the standalone `swagger_electronics_pos` (`YER`) store simulation database and helper scripts (`connect-swagger-agent.ps1`, `simulate-swagger-sale.ps1`).
+- **Surgical UI & Dark Mode Polish:**
+  - Updated `/orders`, `/financials`, and `kpi-card.blade.php` to use comfortable responsive grids (`grid-cols-1 sm:grid-cols-2 lg:grid-cols-3`), `min-w-0`, `tabular-nums`, and secondary currency labels (`text-xs font-medium`) so multi-million `YER` values stay cleanly inside card borders.
+  - Added missing `dark:hover:bg-*` / `dark:hover:text-*` coverage across 13 controls in 7 Blade views (`/onboarding`, `/billing`, `/alerts`, `/integrations`, `/inventory`, `/commands`, `/reports`), verified by automated Playwright test `platform/tests/e2e/visual-dark-hover-and-kpi.spec.js`.
+
 ## [2.0.0-rc1] - 2026-11-30
 
 ### Added — Commercial SaaS, Self-Hosted Packaging & Documentation (Phase 10)

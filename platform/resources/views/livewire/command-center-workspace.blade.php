@@ -88,7 +88,7 @@
                                 type="button"
                                 wire:click="rejectCommand({{ $cmd->id }})"
                                 data-testid="reject-command-btn-{{ $cmd->id }}"
-                                class="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-100 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-300"
+                                class="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-100 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-300 dark:hover:bg-rose-900/50 dark:hover:text-rose-200"
                             >
                                 {{ __('ui.reject') }}
                             </button>

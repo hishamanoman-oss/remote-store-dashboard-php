@@ -5,7 +5,7 @@
     </div>
 
     {{-- Separated Financial Metrics Strip --}}
-    <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+    <div data-testid="orders-kpi-grid" class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
         <x-ui.kpi-card :label="__('ui.gross_sales')" :value="$decimalHelper::formatDisplay($summary['gross_sales']).' '.$currency" accent="sky" />
         <x-ui.kpi-card :label="__('ui.discounts')" :value="$decimalHelper::formatDisplay($summary['discounts']).' '.$currency" accent="amber" />
         <x-ui.kpi-card :label="__('ui.refunds')" :value="$decimalHelper::formatDisplay($summary['refunds']).' '.$currency" accent="rose" />

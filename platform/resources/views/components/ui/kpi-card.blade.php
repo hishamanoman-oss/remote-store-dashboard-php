@@ -1,6 +1,7 @@
 @props([
     'label',
     'value',
+    'currency' => null,
     'hint' => null,
     'accent' => 'slate',
     'badge' => null,
@@ -8,6 +9,14 @@
 ])
 
 @php
+    $displayValue = trim((string) $value);
+    $displayCurrency = $currency;
+
+    if ($displayCurrency === null && preg_match('/^(.+?)\s+([A-Z]{3})$/', $displayValue, $matches)) {
+        $displayValue = $matches[1];
+        $displayCurrency = $matches[2];
+    }
+
     $dotColor = match ($accent) {
         'emerald' => 'bg-emerald-600/80 dark:bg-emerald-400/80',
         'amber' => 'bg-amber-600/80 dark:bg-amber-400/80',
@@ -24,7 +33,7 @@
     };
 @endphp
 
-<article {{ $attributes->merge(['class' => 'group relative rounded-xl border border-slate-200/90 bg-white p-5 shadow-xs transition-colors hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-slate-700']) }}>
+<article {{ $attributes->merge(['class' => 'group relative min-w-0 rounded-xl border border-slate-200/90 bg-white p-5 shadow-xs transition-colors hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-slate-700']) }}>
     <div class="flex items-center justify-between gap-2">
         <div class="flex min-w-0 items-center gap-2">
             <span class="h-1.5 w-1.5 shrink-0 rounded-full {{ $dotColor }}"></span>
@@ -35,7 +44,12 @@
         @endif
     </div>
 
-    <p class="mt-3 text-2xl font-bold tracking-tight text-slate-900 tabular-nums dark:text-white">{{ $value }}</p>
+    <div data-kpi-value class="mt-3 flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+        <p class="min-w-0 max-w-full break-words text-lg font-bold tracking-tight text-slate-900 tabular-nums dark:text-white xl:text-xl">{{ $displayValue }}</p>
+        @if ($displayCurrency)
+            <span class="shrink-0 text-xs font-medium text-slate-500 dark:text-slate-400">{{ $displayCurrency }}</span>
+        @endif
+    </div>
 
     @if ($hint)
         <p class="mt-2 truncate text-xs text-slate-500 dark:text-slate-400">{{ $hint }}</p>

@@ -41,7 +41,7 @@
     @endif
 
     {{-- Separated 9/10 Financial Metrics Strip --}}
-    <div data-testid="financials-metrics-grid" class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+    <div data-testid="financials-metrics-grid" class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
         <x-ui.kpi-card :label="__('ui.gross_sales')" :value="$decimalHelper::formatDisplay($summary['gross_sales'], 2).' '.$currency" accent="sky" />
         <x-ui.kpi-card :label="__('ui.discounts')" :value="$decimalHelper::formatDisplay($summary['discounts'], 2).' '.$currency" accent="amber" />
         <x-ui.kpi-card :label="__('ui.refunds')" :value="$decimalHelper::formatDisplay($summary['refunds'], 2).' '.$currency" accent="rose" />

@@ -39,7 +39,7 @@
                 type="button"
                 wire:click="setTab('{{ $tabKey }}')"
                 data-testid="tab-{{ $tabKey }}"
-                class="rounded-lg px-3.5 py-2 text-xs font-semibold transition {{ $activeTab === $tabKey ? 'bg-sky-700 text-white' : 'bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50 dark:bg-slate-900 dark:text-slate-300 dark:ring-slate-800' }}"
+                class="rounded-lg px-3.5 py-2 text-xs font-semibold transition {{ $activeTab === $tabKey ? 'bg-sky-700 text-white' : 'bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50 dark:bg-slate-900 dark:text-slate-300 dark:ring-slate-800 dark:hover:bg-slate-800 dark:hover:text-slate-100' }}"
             >
                 {{ $tabLabel }}
             </button>
@@ -141,7 +141,7 @@
                         <td class="px-4 py-3 font-mono text-xs text-slate-500">{{ $inst->last_seen_at?->format('Y-m-d H:i:s') ?? '—' }}</td>
                         <td class="px-4 py-3 text-end">
                             @if ($canManage && $inst->status !== 'revoked')
-                                <button type="button" wire:click="revokeInstance({{ $inst->id }})" data-testid="revoke-instance-btn-{{ $inst->id }}" class="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-100 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-300">
+                                <button type="button" wire:click="revokeInstance({{ $inst->id }})" data-testid="revoke-instance-btn-{{ $inst->id }}" class="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-100 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-300 dark:hover:bg-rose-900/50 dark:hover:text-rose-200">
                                     {{ __('ui.revoke_token') }}
                                 </button>
                             @endif
@@ -236,7 +236,7 @@
         <div class="space-y-5">
             @if ($canManage)
                 <div class="flex justify-end">
-                    <button type="button" wire:click="runReconciliation({{ $selectedSource->id }})" data-testid="run-reconcile-btn" class="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                    <button type="button" wire:click="runReconciliation({{ $selectedSource->id }})" data-testid="run-reconcile-btn" class="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 dark:hover:text-slate-100">
                         {{ __('ui.run_reconciliation') }}
                     </button>
                 </div>

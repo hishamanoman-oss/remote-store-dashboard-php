@@ -16,7 +16,7 @@
                 type="button"
                 wire:click="goToStep({{ $idx }})"
                 data-testid="onboarding-step-btn-{{ $idx }}"
-                class="rounded-xl border px-3 py-2.5 text-start text-xs font-semibold transition {{ $step === $idx ? 'border-sky-600 bg-sky-700 text-white' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300' }}"
+                class="rounded-xl border px-3 py-2.5 text-start text-xs font-semibold transition {{ $step === $idx ? 'border-sky-600 bg-sky-700 text-white' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-slate-100' }}"
             >
                 <span class="block font-mono text-[10px] opacity-80">0{{ $idx }}</span>
                 <span class="block truncate">{{ $label }}</span>

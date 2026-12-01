@@ -57,7 +57,7 @@
             type="button"
             wire:click="setStockFilter('all')"
             data-testid="stock-filter-all"
-            class="rounded-lg px-3 py-1.5 text-xs font-semibold transition {{ $stockFilter === 'all' ? 'bg-sky-700 text-white' : 'bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50 dark:bg-slate-900 dark:text-slate-300 dark:ring-slate-800' }}"
+            class="rounded-lg px-3 py-1.5 text-xs font-semibold transition {{ $stockFilter === 'all' ? 'bg-sky-700 text-white' : 'bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50 dark:bg-slate-900 dark:text-slate-300 dark:ring-slate-800 dark:hover:bg-slate-800 dark:hover:text-slate-100' }}"
         >
             {{ __('ui.filter_all_stock') }} ({{ $intelligence['total_skus'] }})
         </button>
@@ -65,7 +65,7 @@
             type="button"
             wire:click="setStockFilter('low_stock')"
             data-testid="stock-filter-low"
-            class="rounded-lg px-3 py-1.5 text-xs font-semibold transition {{ $stockFilter === 'low_stock' ? 'bg-rose-700 text-white' : 'bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50 dark:bg-slate-900 dark:text-slate-300 dark:ring-slate-800' }}"
+            class="rounded-lg px-3 py-1.5 text-xs font-semibold transition {{ $stockFilter === 'low_stock' ? 'bg-rose-700 text-white' : 'bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50 dark:bg-slate-900 dark:text-slate-300 dark:ring-slate-800 dark:hover:bg-slate-800 dark:hover:text-slate-100' }}"
         >
             {{ __('ui.filter_low_stock') }} ({{ $intelligence['low_stock_count'] }})
         </button>
@@ -73,7 +73,7 @@
             type="button"
             wire:click="setStockFilter('slow_moving')"
             data-testid="stock-filter-slow"
-            class="rounded-lg px-3 py-1.5 text-xs font-semibold transition {{ $stockFilter === 'slow_moving' ? 'bg-amber-600 text-white' : 'bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50 dark:bg-slate-900 dark:text-slate-300 dark:ring-slate-800' }}"
+            class="rounded-lg px-3 py-1.5 text-xs font-semibold transition {{ $stockFilter === 'slow_moving' ? 'bg-amber-600 text-white' : 'bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50 dark:bg-slate-900 dark:text-slate-300 dark:ring-slate-800 dark:hover:bg-slate-800 dark:hover:text-slate-100' }}"
         >
             {{ __('ui.filter_slow_moving') }} ({{ $intelligence['slow_moving_count'] }})
         </button>
@@ -153,7 +153,7 @@
                                 type="button"
                                 wire:click="openAdjustModal({{ $bal->warehouse_id }}, {{ $bal->product_id }})"
                                 data-testid="adjust-btn-{{ $bal->product->sku }}-{{ $bal->warehouse->code }}"
-                                class="rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1 text-xs font-semibold text-sky-700 hover:bg-sky-100 dark:border-sky-800 dark:bg-sky-950/50 dark:text-sky-300"
+                                class="rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1 text-xs font-semibold text-sky-700 hover:bg-sky-100 dark:border-sky-800 dark:bg-sky-950/50 dark:text-sky-300 dark:hover:bg-sky-900/50 dark:hover:text-sky-200"
                             >
                                 {{ __('ui.stock_adjust') }}
                             </button>

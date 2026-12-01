@@ -202,7 +202,7 @@
                             <div class="flex items-center gap-2">
                                 <span class="font-mono text-sm font-bold text-sky-700 dark:text-sky-300">{{ number_format((float) $t['attainment_percent'], 1) }}%</span>
                                 @if ($canManageTargets)
-                                <button type="button" wire:click="deleteTarget({{ $t['id'] }})" class="rounded-lg border border-rose-200 px-2 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-50 dark:border-rose-900 dark:text-rose-300">
+                                <button type="button" wire:click="deleteTarget({{ $t['id'] }})" class="rounded-lg border border-rose-200 px-2 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-50 dark:border-rose-900 dark:text-rose-300 dark:hover:bg-rose-950/60 dark:hover:text-rose-200">
                                     {{ __('ui.delete') }}
                                 </button>
                                 @endif
@@ -306,7 +306,7 @@
                                     <button type="button" wire:click="runScheduledNow({{ $sr->id }})" class="rounded-lg bg-sky-700 px-2.5 py-1 text-xs font-semibold text-white hover:bg-sky-600">
                                         {{ __('ui.run_now') }}
                                     </button>
-                                    <button type="button" wire:click="toggleScheduled({{ $sr->id }})" class="rounded-lg border border-slate-300 px-2.5 py-1 text-xs font-medium hover:bg-slate-50 dark:border-slate-700">
+                                    <button type="button" wire:click="toggleScheduled({{ $sr->id }})" class="rounded-lg border border-slate-300 px-2.5 py-1 text-xs font-medium hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-100">
                                         {{ $sr->is_active ? __('ui.pause') : __('ui.activate') }}
                                     </button>
                                 </div>
