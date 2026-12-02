@@ -391,4 +391,315 @@ final class Phase10CommercialReleaseTest extends TestCase
         ])->assertRedirect('/dashboard');
         $this->get('/dashboard')->assertOk();
     }
+
+    public function test_vendor_exports_signed_license_json_and_self_hosted_imports_and_rejects_tampering(): void
+    {
+        $keys = app(Ed25519LicenseService::class)->generateKeyPair();
+        config([
+            'platform.deployment_mode' => 'saas',
+            'platform.license_private_key' => $keys['secret_key'],
+            'platform.license_public_key' => $keys['public_key'],
+        ]);
+
+        $admin = User::query()->where('email', 'admin@platform.local')->firstOrFail();
+        $tenantA = app(TenantContext::class)->runWithoutTenantScope(
+            fn () => Tenant::query()->where('slug', 'al-noor-trading')->firstOrFail()
+        );
+
+        // 1. Vendor issues license & exports JSON bundle
+        $this->actingAs($admin);
+        Livewire::test(PlatformTenantsManager::class)
+            ->set('licenseTenantId', $tenantA->id)
+            ->set('licenseEdition', 'enterprise_self_hosted')
+            ->set('licenseDays', 365)
+            ->call('issueLicense')
+            ->assertDispatched('toast');
+
+        $issued = License::query()->latest('id')->firstOrFail();
+
+        $exportResponse = Livewire::test(PlatformTenantsManager::class)
+            ->call('exportLicense', $issued->id)
+            ->assertFileDownloaded($issued->license_key_id.'.json');
+
+        $exportedContent = $exportResponse->effects['download']['content'] ?? null;
+        if (is_string($exportedContent) && base64_decode($exportedContent, true) !== false && ! str_starts_with(trim($exportedContent), '{')) {
+            $exportedContent = base64_decode($exportedContent, true);
+        }
+        $this->assertIsString($exportedContent);
+
+        $bundle = json_decode($exportedContent, true, 16, JSON_THROW_ON_ERROR);
+        $this->assertSame($issued->license_key_id, $bundle['license_key_id']);
+        $this->assertSame('enterprise_self_hosted', $bundle['edition']);
+        $this->assertArrayHasKey('payload', $bundle);
+        $this->assertArrayHasKey('signature', $bundle);
+        $this->assertArrayHasKey('issued_at', $bundle);
+        $this->assertArrayHasKey('expires_at', $bundle);
+
+        // 2. Simulate isolated Self-Hosted server with PUBLIC key ONLY (empty private key)
+        $issued->delete();
+        $this->assertDatabaseMissing('licenses', ['license_key_id' => $bundle['license_key_id']]);
+
+        config([
+            'platform.deployment_mode' => 'self_hosted',
+            'platform.license_private_key' => '',
+            'platform.license_public_key' => $keys['public_key'],
+        ]);
+
+        // 2a. Tampering 1 character in payload.edition MUST be rejected
+        $tamperedEdition = $bundle;
+        $tamperedEdition['edition'] = 'enterprise_self_hostee';
+        $tamperedEdition['payload']['edition'] = 'enterprise_self_hostee';
+
+        Livewire::test(PlatformTenantsManager::class)
+            ->set('importLicenseJson', json_encode($tamperedEdition, JSON_THROW_ON_ERROR))
+            ->call('importLicense')
+            ->assertHasErrors('importLicenseJson');
+
+        $this->assertDatabaseMissing('licenses', ['license_key_id' => $bundle['license_key_id']]);
+
+        // 2b. Tampering 1 character in expires_at (both outer and payload) MUST be rejected
+        $tamperedExpiry = $bundle;
+        $origExpiry = (string) $tamperedExpiry['payload']['expires_at'];
+        $mutatedExpiry = substr_replace($origExpiry, str_starts_with($origExpiry, '202') ? '209' : '202', 0, 3);
+        $tamperedExpiry['expires_at'] = $mutatedExpiry;
+        $tamperedExpiry['payload']['expires_at'] = $mutatedExpiry;
+
+        Livewire::test(PlatformTenantsManager::class)
+            ->set('importLicenseJson', json_encode($tamperedExpiry, JSON_THROW_ON_ERROR))
+            ->call('importLicense')
+            ->assertHasErrors('importLicenseJson');
+
+        $this->assertDatabaseMissing('licenses', ['license_key_id' => $bundle['license_key_id']]);
+
+        // 3. Valid exported JSON bundle activates cleanly using ONLY Public Key
+        Livewire::test(PlatformTenantsManager::class)
+            ->set('importLicenseJson', $exportedContent)
+            ->call('importLicense')
+            ->assertHasNoErrors()
+            ->assertDispatched('toast');
+
+        $this->assertDatabaseHas('licenses', [
+            'license_key_id' => $bundle['license_key_id'],
+            'tenant_id' => $tenantA->id,
+            'edition' => 'enterprise_self_hosted',
+            'status' => 'active',
+        ]);
+    }
+
+    public function test_self_hosted_mode_enforces_403_lockdown_while_allowing_edit_and_license_import(): void
+    {
+        $keys = app(Ed25519LicenseService::class)->generateKeyPair();
+        config([
+            'platform.deployment_mode' => 'saas',
+            'platform.license_private_key' => $keys['secret_key'],
+            'platform.license_public_key' => $keys['public_key'],
+        ]);
+
+        $admin = User::query()->where('email', 'admin@platform.local')->firstOrFail();
+        $owner = User::query()->where('email', 'owner@demo.local')->firstOrFail();
+        $tenantA = app(TenantContext::class)->runWithoutTenantScope(
+            fn () => Tenant::query()->where('slug', 'al-noor-trading')->firstOrFail()
+        );
+
+        // Issue a license in SaaS mode to test revocation/deletion guards while locked down
+        $this->actingAs($admin);
+        Livewire::test(PlatformTenantsManager::class)
+            ->set('licenseTenantId', $tenantA->id)
+            ->set('licenseeName', 'أنا وأنت للأحذية')
+            ->set('licenseEdition', 'enterprise_self_hosted')
+            ->set('licenseDays', 365)
+            ->call('issueLicense')
+            ->assertDispatched('toast');
+        $license = License::query()->latest('id')->firstOrFail();
+
+        // Switch to Self-Hosted mode (public key only)
+        config([
+            'platform.deployment_mode' => 'self_hosted',
+            'platform.license_private_key' => '',
+            'platform.license_public_key' => $keys['public_key'],
+        ]);
+
+        // UI cleanup check
+        $this->actingAs($admin)
+            ->get('/platform/tenants')
+            ->assertOk()
+            ->assertSee('data-testid="import-license-panel"', false)
+            ->assertDontSee('data-testid="create-tenant-btn"', false)
+            ->assertDontSee('data-testid="issue-license-btn"', false);
+
+        // Backend 403 lockdown on SaaS-only mutations
+        Livewire::test(PlatformTenantsManager::class)->call('openCreateTenant')->assertForbidden();
+        Livewire::test(PlatformTenantsManager::class)
+            ->set('tenantName', 'Blocked Co')
+            ->set('tenantSlug', 'blocked-co')
+            ->call('createTenant')
+            ->assertForbidden();
+        Livewire::test(PlatformTenantsManager::class)->call('updatePlan', $tenantA->id)->assertForbidden();
+        Livewire::test(PlatformTenantsManager::class)->call('toggleSubscriptionSuspension', $tenantA->id)->assertForbidden();
+        Livewire::test(PlatformTenantsManager::class)->call('toggleTenantStatus', $tenantA->id)->assertForbidden();
+        Livewire::test(PlatformTenantsManager::class)->call('deleteTenant', $tenantA->id, $tenantA->slug)->assertForbidden();
+        Livewire::test(PlatformTenantsManager::class)->call('toggleLicenseRevocation', $license->id)->assertForbidden();
+        Livewire::test(PlatformTenantsManager::class)->call('deleteLicense', $license->id)->assertForbidden();
+        Livewire::test(PlatformTenantsManager::class)->call('issueLicense')->assertForbidden();
+
+        // Editing the single tenant remains allowed in self_hosted mode
+        Livewire::test(PlatformTenantsManager::class)
+            ->call('openEditTenant', $tenantA->id)
+            ->set('editTenantName', 'شركة النور المحدثة')
+            ->call('saveEditedTenant')
+            ->assertHasNoErrors();
+        $this->assertDatabaseHas('tenants', ['id' => $tenantA->id, 'name' => 'شركة النور المحدثة']);
+
+        // /billing hides manual plan upgrades & blocks changePlan with 403 in self_hosted mode
+        $this->actingAs($owner)
+            ->withSession(['active_tenant_id' => $tenantA->id])
+            ->get('/billing')
+            ->assertOk()
+            ->assertSee('data-testid="selfhosted-license-plan-note"', false)
+            ->assertDontSee('data-testid="billing-change-plan-btn"', false);
+
+        $this->actingAs($owner)
+            ->withSession(['active_tenant_id' => $tenantA->id]);
+
+        Livewire::test(BillingAndUsageWorkspace::class)
+            ->set('selectedPlanCode', 'starter')
+            ->call('changePlan')
+            ->assertForbidden();
+    }
+
+    public function test_saas_confirmed_tenant_deletion_requires_exact_slug_and_audits(): void
+    {
+        config(['platform.deployment_mode' => 'saas']);
+        $admin = User::query()->where('email', 'admin@platform.local')->firstOrFail();
+        $this->actingAs($admin);
+
+        Livewire::test(PlatformTenantsManager::class)
+            ->call('openCreateTenant')
+            ->set('tenantName', 'منشأة مؤقتة للحذف')
+            ->set('tenantSlug', 'temp-delete-store')
+            ->set('defaultCurrency', 'YER')
+            ->set('defaultLocale', 'ar')
+            ->set('initialBranchName', 'فرع تجريبي')
+            ->call('createTenant')
+            ->assertHasNoErrors();
+
+        $tempTenant = app(TenantContext::class)->runWithoutTenantScope(
+            fn () => Tenant::query()->where('slug', 'temp-delete-store')->firstOrFail()
+        );
+
+        // Wrong confirmation slug MUST fail validation and preserve tenant
+        Livewire::test(PlatformTenantsManager::class)
+            ->call('openDeleteTenant', $tempTenant->id)
+            ->set('deleteTenantConfirmSlug', 'wrong-slug')
+            ->call('deleteTenant')
+            ->assertHasErrors('deleteTenantConfirmSlug');
+
+        $this->assertDatabaseHas('tenants', ['id' => $tempTenant->id, 'slug' => 'temp-delete-store']);
+
+        // Exact slug match deletes tenant & logs platform-level audit record
+        Livewire::test(PlatformTenantsManager::class)
+            ->call('openDeleteTenant', $tempTenant->id)
+            ->set('deleteTenantConfirmSlug', 'temp-delete-store')
+            ->call('deleteTenant')
+            ->assertHasNoErrors()
+            ->assertDispatched('toast');
+
+        $this->assertDatabaseMissing('tenants', ['id' => $tempTenant->id]);
+        $this->assertDatabaseHas('audit_logs', [
+            'tenant_id' => null,
+            'action' => 'platform.tenant.deleted',
+            'entity_type' => 'tenant',
+            'entity_id' => (string) $tempTenant->id,
+        ]);
+    }
+
+    public function test_ed25519_license_licensee_name_revocation_and_deletion_in_saas_mode(): void
+    {
+        $keys = app(Ed25519LicenseService::class)->generateKeyPair();
+        config([
+            'platform.deployment_mode' => 'saas',
+            'platform.license_private_key' => $keys['secret_key'],
+            'platform.license_public_key' => $keys['public_key'],
+        ]);
+
+        $admin = User::query()->where('email', 'admin@platform.local')->firstOrFail();
+        $this->actingAs($admin);
+
+        // Issue license with explicit licensee_name and NO tenant_id (standalone customer)
+        Livewire::test(PlatformTenantsManager::class)
+            ->set('licenseTenantId', null)
+            ->set('licenseeName', 'أنا وأنت للأحذية — فرع التحرير')
+            ->set('licenseEdition', 'enterprise_self_hosted')
+            ->set('licenseDays', 365)
+            ->call('issueLicense')
+            ->assertHasNoErrors()
+            ->assertDispatched('toast');
+
+        $license = License::query()->latest('id')->firstOrFail();
+        $this->assertSame('أنا وأنت للأحذية — فرع التحرير', $license->payload_json['licensee_name'] ?? null);
+
+        // Tampering licensee_name inside exported JSON MUST be rejected
+        $exportRes = Livewire::test(PlatformTenantsManager::class)
+            ->call('exportLicense', $license->id)
+            ->assertFileDownloaded($license->license_key_id.'.json');
+
+        $exportedRaw = $exportRes->effects['download']['content'] ?? '';
+        if (is_string($exportedRaw) && base64_decode($exportedRaw, true) !== false && ! str_starts_with(trim($exportedRaw), '{')) {
+            $exportedRaw = base64_decode($exportedRaw, true);
+        }
+        $tamperedBundle = json_decode((string) $exportedRaw, true, 16, JSON_THROW_ON_ERROR);
+        $tamperedBundle['payload']['licensee_name'] = 'متجر مزيف';
+
+        Livewire::test(PlatformTenantsManager::class)
+            ->set('importLicenseJson', json_encode($tamperedBundle, JSON_THROW_ON_ERROR))
+            ->call('importLicense')
+            ->assertHasErrors('importLicenseJson');
+
+        // Revoking blocks export & fails verifyLicense
+        Livewire::test(PlatformTenantsManager::class)
+            ->call('toggleLicenseRevocation', $license->id)
+            ->assertDispatched('toast');
+
+        $license->refresh();
+        $this->assertSame('revoked', $license->status);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'platform.license.revoked', 'entity_id' => (string) $license->id]);
+
+        Livewire::test(PlatformTenantsManager::class)
+            ->call('exportLicense', $license->id)
+            ->assertNoFileDownloaded()
+            ->assertDispatched('toast');
+
+        $verifyResult = app(Ed25519LicenseService::class)->verifyLicenseRecord($license);
+        $this->assertFalse($verifyResult['valid']);
+        $this->assertSame('License is revoked.', $verifyResult['reason']);
+
+        // Reactivating restores active status & export
+        Livewire::test(PlatformTenantsManager::class)
+            ->call('toggleLicenseRevocation', $license->id)
+            ->assertDispatched('toast');
+        $license->refresh();
+        $this->assertSame('active', $license->status);
+
+        Livewire::test(PlatformTenantsManager::class)
+            ->call('exportLicense', $license->id)
+            ->assertFileDownloaded($license->license_key_id.'.json');
+
+        // CLI --licensee option embeds licensee_name in signed payload
+        $this->artisan('platform:license:issue', [
+            '--licensee' => 'عميل تجريبي CLI',
+            '--edition' => 'enterprise_self_hosted',
+            '--days' => 90,
+        ])->assertSuccessful();
+        $cliLicense = License::query()->latest('id')->firstOrFail();
+        $this->assertSame('عميل تجريبي CLI', $cliLicense->payload_json['licensee_name'] ?? null);
+
+        // Confirmed delete removes license & logs audit entry
+        Livewire::test(PlatformTenantsManager::class)
+            ->call('openDeleteLicense', $license->id)
+            ->call('deleteLicense')
+            ->assertDispatched('toast');
+
+        $this->assertDatabaseMissing('licenses', ['id' => $license->id]);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'platform.license.deleted', 'entity_id' => (string) $license->id]);
+    }
 }

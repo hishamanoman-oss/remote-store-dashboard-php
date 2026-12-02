@@ -16,6 +16,7 @@ final class LicenseIssueCommand extends Command
 {
     protected $signature = 'platform:license:issue
         {--tenant= : Optional tenant slug}
+        {--licensee= : Optional licensee or customer organization name}
         {--edition=enterprise_self_hosted : License edition}
         {--days=365 : Validity in days}';
 
@@ -48,6 +49,8 @@ final class LicenseIssueCommand extends Command
         }
 
         $edition = trim((string) $this->option('edition')) ?: 'enterprise_self_hosted';
+        $licenseeOption = trim((string) ($this->option('licensee') ?? ''));
+        $licenseeName = $licenseeOption !== '' ? $licenseeOption : ($tenant?->name ?? 'Instance-Wide');
         $days = max(1, (int) $this->option('days'));
         $issuedAt = now()->utc()->toImmutable();
         $expiresAt = $issuedAt->addDays($days);
@@ -57,6 +60,7 @@ final class LicenseIssueCommand extends Command
             'license_key_id' => $keyId,
             'edition' => $edition,
             'tenant_slug' => $tenant?->slug ?? 'instance-wide',
+            'licensee_name' => $licenseeName,
             'issued_at' => $issuedAt->toIso8601String(),
             'expires_at' => $expiresAt->toIso8601String(),
         ];

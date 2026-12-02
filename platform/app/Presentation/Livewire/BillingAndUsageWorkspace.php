@@ -29,6 +29,7 @@ final class BillingAndUsageWorkspace extends Component
     public function changePlan(TenantContext $tenantContext, PlanEntitlementService $entitlements, AuditLogger $audit): void
     {
         Gate::authorize('viewAny', Subscription::class);
+        abort_if((string) config('platform.deployment_mode', 'saas') === 'self_hosted', 403);
         $tenantId = $tenantContext->id();
 
         $plan = SubscriptionPlan::query()

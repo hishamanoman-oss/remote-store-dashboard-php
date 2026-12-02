@@ -18,7 +18,9 @@ return [
     |--------------------------------------------------------------------------
     */
     'license_public_key' => env('PLATFORM_LICENSE_PUBLIC_KEY', ''),
-    'license_private_key' => env('PLATFORM_LICENSE_PRIVATE_KEY', ''),
+    'license_private_key' => filter_var(env('PLATFORM_DISABLE_PRIVATE_KEY', false), FILTER_VALIDATE_BOOL)
+        ? ''
+        : env('PLATFORM_LICENSE_PRIVATE_KEY', ''),
 
     /*
     |--------------------------------------------------------------------------

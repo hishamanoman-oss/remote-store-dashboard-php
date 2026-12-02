@@ -53,10 +53,14 @@
                             <option value="{{ $p->code }}">{{ app()->getLocale() === 'ar' ? $p->name_ar : $p->name_en }}</option>
                         @endforeach
                     </select>
-                    <button type="submit" data-testid="billing-change-plan-btn" class="rounded-lg bg-sky-700 px-3 py-1.5 font-semibold text-white hover:bg-sky-600">
+                    <button type="submit" data-testid="billing-change-plan-btn" class="rounded-lg bg-sky-700 px-3 py-1.5 font-semibold text-white hover:bg-sky-600 dark:hover:bg-sky-500">
                         {{ __('ui.update') }}
                     </button>
                 </form>
+            @elseif ($deploymentMode === 'self_hosted')
+                <div data-testid="selfhosted-license-plan-note" class="mt-5 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600 dark:border-slate-800 dark:bg-slate-950/60 dark:text-slate-300">
+                    {{ __('ui.selfhosted_plan_license_governed') }}
+                </div>
             @endif
         </div>
 

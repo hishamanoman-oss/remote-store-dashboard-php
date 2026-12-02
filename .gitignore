@@ -17,3 +17,9 @@ agent/**/.vs/
 agent/runtime-data/
 agent/artifacts/
 platform/storage/backups/
+
+# Local-only store simulation databases & helper scripts (kept on disk only, excluded from GitHub)
+platform/database/swagger_pos/
+platform/database/ana_wa_anta_pos/
+platform/scripts/*swagger*
+platform/scripts/*ana-wa-anta*

@@ -724,3 +724,17 @@
 - **حزمة التحقق النهائية لإصدار `v2.0.1`**:
   - اجتياز `npm.cmd run build` (`1.23s`)، و`php -l` (**`241 / 241`** ملف PHP بدون أخطاء)، و`dotnet test agent/RemoteSyncAgent.sln --no-restore` (**`13 / 13`**)، و`php artisan test --no-ansi` (**`60 / 60`** اختباراً، **`544`** تأكيداً)، واجتياز [`visual-dark-hover-and-kpi.spec.js`](file:///c:/xampp/htdocs/myproject/platform/tests/e2e/visual-dark-hover-and-kpi.spec.js)، مع إطلاق الوسم الموقّع `v2.0.1` ودفعه إلى `origin/main` دون أي مساس ببيانات `rbd_platform` أو `swagger_electronics_pos`.
 
+### 39. حوكمة وضبط وضعي `SaaS` و`Self-Hosted` وتتبع اسم العميل والحذف الآمن وإطلاق الإصدار `v2.0.2`:
+- **التاريخ**: 2026-12-02
+- **قفل وضع الاستضافة الذاتية (`Self-Hosted Lockdown`)**:
+  - تقييد [`PlatformTenantsManager.php`](file:///c:/xampp/htdocs/myproject/platform/app/Presentation/Livewire/PlatformTenantsManager.php) و[`platform-tenants-manager.blade.php`](file:///c:/xampp/htdocs/myproject/platform/resources/views/livewire/platform-tenants-manager.blade.php) و[`app-shell.blade.php`](file:///c:/xampp/htdocs/myproject/platform/resources/views/components/ui/app-shell.blade.php) لتعود العمليات الإدارية لوضع SaaS (`createTenant`, `updatePlan`/`changeTenantPlan`, `toggleSubscriptionSuspension`/`toggleSubscriptionStatus`, `toggleTenantStatus`, `deleteTenant`, `issueLicense`, `exportLicense`, `toggleLicenseRevocation`, `deleteLicense`) برمز `403 Forbidden` في وضع `self_hosted`، مع عرض عنوان «الترخيص وإعدادات النسخة»، وبطاقة المنشأة الوحيدة (تعديل فقط)، ولوحة «استيراد وتفعيل ترخيص Ed25519» والتحقق/عرض JSON.
+  - تقييد [`BillingAndUsageWorkspace.php`](file:///c:/xampp/htdocs/myproject/platform/app/Presentation/Livewire/BillingAndUsageWorkspace.php) و[`billing-and-usage-workspace.blade.php`](file:///c:/xampp/htdocs/myproject/platform/resources/views/livewire/billing-and-usage-workspace.blade.php) في وضع `self_hosted` للقراءة فقط (`403 Forbidden` على `changePlan`) مع توضيح تحكم الترخيص الموقع بالباقة والحدود.
+  - دعم `PLATFORM_DISABLE_PRIVATE_KEY` في [`config/platform.php`](file:///c:/xampp/htdocs/myproject/platform/config/platform.php) لضمان خلو المفتاح الخاص في خادم الاستضافة الذاتية.
+- **مزايا وضع SaaS والحوكمة**:
+  - إضافة الحذف المؤكد للمنشآت عبر مطابقة الـ `slug` وتسجيل `platform.tenant.deleted` في `audit_logs`.
+  - إضافة حقل اسم العميل/المنشأة (`licensee_name`) داخل الحمولة الموقّعة (`Ed25519`) في الواجهة وأمر [`LicenseIssueCommand.php`](file:///c:/xampp/htdocs/myproject/platform/app/Console/Commands/LicenseIssueCommand.php) (`--licensee`), وإضافة تصدير واستيراد حزم JSON الموقعة، وتبديل تعطيل/إعادة تفعيل التراخيص (مع منع تصدير الملغاة)، والحذف المؤكد للتراخيص (`platform.license.deleted`).
+- **تنظيف المستودع والتحقق (`v2.0.2`)**:
+  - تحديث [`.gitignore`](file:///c:/xampp/htdocs/myproject/.gitignore) وإلغاء تتبع ملفات المحاكاة المحلية (`swagger_pos`, `ana_wa_anta_pos`, `*swagger*`, `*ana-wa-anta*`) مع إبقائها محفوظة محلياً على القرص فقط دون رفعها إلى GitHub.
+  - اجتياز `php -l` (**`241 / 241`**)، وفحص الوضع الداكن (`Dark hover audit missing=0`)، وبناء Vite (`958ms`)، و`dotnet test` (**`13 / 13`**)، و`php artisan test --no-ansi` (**`64 / 64`** اختباراً، **`616`** تأكيداً) وإطلاق الوسم `v2.0.2` على `origin/main`.
+
+

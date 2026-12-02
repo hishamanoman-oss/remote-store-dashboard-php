@@ -260,7 +260,7 @@
                             <li>
                                 <a href="{{ route('platform.tenants') }}" class="flex items-center gap-3 rounded-lg px-3 py-2 font-medium transition {{ request()->routeIs('platform.tenants') ? 'bg-amber-600 text-white' : 'text-amber-200 hover:bg-slate-900 hover:text-white' }}">
                                     <svg class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
-                                    <span x-show="!collapsed" class="truncate">{{ __('ui.nav_tenants') }}</span>
+                                    <span x-show="!collapsed" class="truncate">{{ (string) config('platform.deployment_mode', 'saas') === 'self_hosted' ? __('ui.nav_instance_license') : __('ui.nav_tenants') }}</span>
                                 </a>
                             </li>
                         </ul>

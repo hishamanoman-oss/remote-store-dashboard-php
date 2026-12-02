@@ -478,65 +478,65 @@ final class IntegrationCenterWorkspace extends Component
             }
         };
 
-        $tBranch = $tableFind(['swg_branches', 'tbl_branches'], ['branch']);
+        $tBranch = $tableFind(['sho_branches', 'swg_branches', 'tbl_branches'], ['branch']);
         $push('branch', $tBranch, [
-            ['external_id', ['branch_key', 'br_id', 'id', 'code'], 'trim', true],
-            ['code', ['branch_key', 'branch_code', 'br_code', 'br_id'], 'uppercase', true],
-            ['name', ['branch_title', 'br_name', 'name', 'title'], 'trim', true],
-            ['city', ['city_name', 'br_city', 'city'], 'trim', false],
+            ['external_id', ['br_code', 'branch_key', 'br_id', 'id', 'code'], 'trim', true],
+            ['code', ['br_code', 'branch_key', 'branch_code', 'br_id'], 'uppercase', true],
+            ['name', ['br_title', 'branch_title', 'br_name', 'name', 'title'], 'trim', true],
+            ['city', ['br_city', 'city_name', 'city'], 'trim', false],
             ['source_updated_at', ['modified_at', 'updated_at'], 'iso_date', false],
         ]);
 
-        $tWh = $tableFind(['swg_warehouses', 'tbl_warehouses'], ['warehouse', 'wh']);
+        $tWh = $tableFind(['sho_warehouses', 'swg_warehouses', 'tbl_warehouses'], ['warehouse', 'wh']);
         $push('warehouse', $tWh, [
-            ['external_id', ['wh_key', 'wh_id', 'id', 'code'], 'trim', true],
-            ['branch_external_id', ['branch_key', 'br_id', 'branch_id'], 'trim', true],
-            ['code', ['wh_key', 'wh_code', 'wh_id'], 'uppercase', true],
+            ['external_id', ['wh_code', 'wh_key', 'wh_id', 'id', 'code'], 'trim', true],
+            ['branch_external_id', ['br_code', 'branch_key', 'br_id', 'branch_id'], 'trim', true],
+            ['code', ['wh_code', 'wh_key', 'wh_id'], 'uppercase', true],
             ['name', ['wh_title', 'wh_name', 'name', 'title'], 'trim', true],
             ['source_updated_at', ['modified_at', 'updated_at'], 'iso_date', false],
         ]);
 
-        $tCust = $tableFind(['swg_customers', 'tbl_clients'], ['customer', 'client']);
+        $tCust = $tableFind(['sho_customers', 'swg_customers', 'tbl_clients'], ['customer', 'client']);
         $push('customer', $tCust, [
-            ['external_id', ['cust_code', 'client_no', 'id', 'code'], 'trim', true],
-            ['code', ['cust_code', 'client_code', 'client_no'], 'uppercase', true],
-            ['name', ['cust_name', 'full_name', 'name'], 'trim', true],
-            ['phone', ['phone_num', 'mobile_no', 'phone'], 'trim', false],
-            ['email', ['email_text', 'email_addr', 'email'], 'trim', false],
-            ['branch_external_id', ['branch_key', 'br_id', 'branch_id'], 'trim', false],
+            ['external_id', ['cust_ref', 'cust_code', 'client_no', 'id', 'code'], 'trim', true],
+            ['code', ['cust_ref', 'cust_code', 'client_code', 'client_no'], 'uppercase', true],
+            ['name', ['full_name', 'cust_name', 'name'], 'trim', true],
+            ['phone', ['mobile_num', 'phone_num', 'mobile_no', 'phone'], 'trim', false],
+            ['email', ['email_addr', 'email_text', 'email'], 'trim', false],
+            ['branch_external_id', ['br_code', 'branch_key', 'br_id', 'branch_id'], 'trim', false],
             ['source_updated_at', ['modified_at', 'updated_at'], 'iso_date', false],
         ]);
 
-        $tProd = $tableFind(['swg_products', 'tbl_items'], ['product', 'item']);
+        $tProd = $tableFind(['sho_products', 'swg_products', 'tbl_items'], ['product', 'item']);
         $push('product', $tProd, [
-            ['external_id', ['prod_id', 'item_code', 'id'], 'trim', true],
-            ['sku', ['sku_code', 'sku', 'item_code'], 'uppercase', true],
-            ['name', ['prod_name', 'item_name', 'name'], 'trim', true],
-            ['category_name', ['category_title', 'cat_name', 'category'], 'trim', false],
-            ['base_price', ['sell_price_yer', 'unit_price', 'base_price', 'price'], 'decimal', true],
+            ['external_id', ['shoe_id', 'prod_id', 'item_code', 'id'], 'trim', true],
+            ['sku', ['sku_ref', 'sku_code', 'sku', 'item_code'], 'uppercase', true],
+            ['name', ['shoe_name', 'prod_name', 'item_name', 'name'], 'trim', true],
+            ['category_name', ['shoe_category', 'category_title', 'cat_name', 'category'], 'trim', false],
+            ['base_price', ['retail_price_yer', 'sell_price_yer', 'unit_price', 'base_price', 'price'], 'decimal', true],
             ['cost_price', ['cost_price_yer', 'cost_price', 'cost'], 'decimal', false],
-            ['reorder_point', ['reorder_min', 'reorder_point'], 'decimal', false],
-            ['status', ['active_flag', 'is_active', 'status'], 'map_status', false],
+            ['reorder_point', ['min_stock', 'reorder_min', 'reorder_point'], 'decimal', false],
+            ['status', ['is_enabled', 'active_flag', 'is_active', 'status'], 'map_status', false],
             ['source_updated_at', ['modified_at', 'updated_at'], 'iso_date', false],
         ]);
 
-        $tStock = $tableFind(['swg_stock', 'tbl_stock_qty'], ['stock', 'inventory']);
+        $tStock = $tableFind(['sho_stock', 'swg_stock', 'tbl_stock_qty'], ['stock', 'inventory']);
         $push('inventory_balance', $tStock, [
-            ['warehouse_external_id', ['wh_key', 'wh_id', 'warehouse_id'], 'trim', true],
-            ['product_external_id', ['prod_id', 'item_code', 'product_id'], 'trim', true],
+            ['warehouse_external_id', ['wh_code', 'wh_key', 'wh_id', 'warehouse_id'], 'trim', true],
+            ['product_external_id', ['shoe_id', 'prod_id', 'item_code', 'product_id'], 'trim', true],
             ['on_hand', ['on_hand_qty', 'qty_on_hand', 'on_hand'], 'decimal', true],
             ['reserved', ['reserved_qty', 'qty_reserved', 'reserved'], 'decimal', false],
             ['source_updated_at', ['updated_at', 'last_changed_at', 'modified_at'], 'iso_date', false],
         ]);
 
-        $tOrder = $tableFind(['swg_sales', 'tbl_invoices'], ['sale', 'invoice', 'order']);
+        $tOrder = $tableFind(['sho_sales', 'swg_sales', 'tbl_invoices'], ['sale', 'invoice', 'order']);
         $push('order', $tOrder, [
             ['external_id', ['sale_id', 'inv_id', 'id'], 'trim', true],
-            ['branch_external_id', ['branch_key', 'br_id', 'branch_id'], 'trim', true],
-            ['warehouse_external_id', ['wh_key', 'wh_id', 'warehouse_id'], 'trim', false],
-            ['customer_external_id', ['cust_code', 'client_no', 'customer_id'], 'trim', false],
-            ['order_number', ['invoice_no', 'inv_no', 'order_number'], 'uppercase', true],
-            ['status', ['sale_status', 'inv_status', 'status'], 'map_status', true],
+            ['branch_external_id', ['br_code', 'branch_key', 'br_id', 'branch_id'], 'trim', true],
+            ['warehouse_external_id', ['wh_code', 'wh_key', 'wh_id', 'warehouse_id'], 'trim', false],
+            ['customer_external_id', ['cust_ref', 'cust_code', 'client_no', 'customer_id'], 'trim', false],
+            ['order_number', ['inv_code', 'invoice_no', 'inv_no', 'order_number'], 'uppercase', true],
+            ['status', ['inv_status', 'sale_status', 'status'], 'map_status', true],
             ['gross_sales', ['gross_yer', 'gross_amt', 'gross_sales'], 'decimal', true],
             ['discount_total', ['discount_yer', 'discount_amt', 'discount_total'], 'decimal', false],
             ['tax_total', ['tax_yer', 'tax_amt', 'tax_total'], 'decimal', false],
@@ -547,12 +547,12 @@ final class IntegrationCenterWorkspace extends Component
             ['source_updated_at', ['modified_at', 'updated_at'], 'iso_date', false],
         ]);
 
-        $tOrderItem = $tableFind(['swg_sale_items', 'tbl_invoice_lines'], ['sale_item', 'invoice_line', 'order_item']);
+        $tOrderItem = $tableFind(['sho_sale_items', 'swg_sale_items', 'tbl_invoice_lines'], ['sale_item', 'invoice_line', 'order_item']);
         $push('order_item', $tOrderItem, [
-            ['external_id', ['item_row_id', 'line_id', 'id'], 'trim', false],
+            ['external_id', ['row_id', 'item_row_id', 'line_id', 'id'], 'trim', false],
             ['order_external_id', ['sale_id', 'inv_id', 'order_id'], 'trim', true],
-            ['product_external_id', ['prod_id', 'item_code', 'product_id'], 'trim', true],
-            ['quantity', ['qty_sold', 'qty', 'quantity'], 'decimal', true],
+            ['product_external_id', ['shoe_id', 'prod_id', 'item_code', 'product_id'], 'trim', true],
+            ['quantity', ['qty', 'qty_sold', 'quantity'], 'decimal', true],
             ['unit_price', ['unit_price_yer', 'unit_price', 'price'], 'decimal', true],
             ['line_total', ['line_net_yer', 'line_total', 'total'], 'decimal', false],
         ]);

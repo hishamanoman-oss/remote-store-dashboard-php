@@ -17,6 +17,7 @@ use App\Domain\Tenants\Models\Tenant;
 use App\Domain\Tenants\Services\Ed25519LicenseService;
 use App\Domain\Tenants\Services\TenantContext;
 use App\Models\User;
+use Carbon\CarbonImmutable;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -24,9 +25,13 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Livewire\Component;
+use Livewire\WithFileUploads;
+use Symfony\Component\HttpFoundation\StreamedResponse;
+use Throwable;
 
 final class PlatformTenantsManager extends Component
 {
+    use WithFileUploads;
     public bool $showCreateModal = false;
 
     public string $tenantName = '';
@@ -83,12 +88,48 @@ final class PlatformTenantsManager extends Component
 
     public ?int $licenseTenantId = null;
 
+    public string $licenseeName = '';
+
     public string $licenseEdition = 'enterprise_self_hosted';
 
     public int $licenseDays = 365;
 
+    // Delete Tenant confirmation modal (SaaS only)
+    public bool $showDeleteTenantModal = false;
+
+    public ?int $deleteTenantId = null;
+
+    public string $deleteTenantName = '';
+
+    public string $deleteTenantSlug = '';
+
+    public string $deleteTenantConfirmSlug = '';
+
+    // Delete License confirmation modal (SaaS only)
+    public bool $showDeleteLicenseModal = false;
+
+    public ?int $deleteLicenseId = null;
+
+    public string $deleteLicenseKeyId = '';
+
+    public string $importLicenseJson = '';
+
+    /** @var mixed */
+    public $importLicenseFile = null;
+
+    public bool $showLicenseJsonModal = false;
+
+    public string $previewLicenseKeyId = '';
+
+    public string $previewLicenseJsonText = '';
+
     /** @var array<int, string> */
     public array $tenantPlans = [];
+
+    private function isSelfHosted(): bool
+    {
+        return (string) config('platform.deployment_mode', 'saas') === 'self_hosted';
+    }
 
     public function mount(): void
     {
@@ -98,6 +139,7 @@ final class PlatformTenantsManager extends Component
     public function openCreateTenant(): void
     {
         abort_unless(Auth::user()?->is_platform_admin === true, 403);
+        abort_if($this->isSelfHosted(), 403);
 
         $this->resetValidation();
         $this->tenantName = '';
@@ -115,6 +157,7 @@ final class PlatformTenantsManager extends Component
     public function createTenant(TenantContext $tenantContext, AuditLogger $audit): void
     {
         abort_unless(Auth::user()?->is_platform_admin === true, 403);
+        abort_if($this->isSelfHosted(), 403);
 
         $hasOwnerInput = trim($this->initialOwnerName) !== ''
             || trim($this->initialOwnerEmail) !== ''
@@ -205,6 +248,7 @@ final class PlatformTenantsManager extends Component
     public function openAssignOwner(int $tenantId, TenantContext $tenantContext): void
     {
         abort_unless(Auth::user()?->is_platform_admin === true, 403);
+        abort_if($this->isSelfHosted(), 403);
 
         $tenant = $tenantContext->runWithoutTenantScope(fn () => Tenant::query()->findOrFail($tenantId));
 
@@ -220,6 +264,7 @@ final class PlatformTenantsManager extends Component
     public function saveAssignedOwner(TenantContext $tenantContext, AuditLogger $audit): void
     {
         abort_unless(Auth::user()?->is_platform_admin === true, 403);
+        abort_if($this->isSelfHosted(), 403);
 
         $tenant = $tenantContext->runWithoutTenantScope(
             fn () => Tenant::query()->findOrFail((int) $this->assignOwnerTenantId)
@@ -414,6 +459,7 @@ final class PlatformTenantsManager extends Component
     public function toggleTenantStatus(int $tenantId, TenantContext $tenantContext, AuditLogger $audit): void
     {
         abort_unless(Auth::user()?->is_platform_admin === true, 403);
+        abort_if($this->isSelfHosted(), 403);
 
         $tenant = $tenantContext->runWithoutTenantScope(fn () => Tenant::query()->findOrFail($tenantId));
         $newStatus = $tenant->status === 'active' ? 'suspended' : 'active';
@@ -426,6 +472,7 @@ final class PlatformTenantsManager extends Component
     public function changeTenantPlan(int $tenantId, TenantContext $tenantContext, AuditLogger $audit): void
     {
         abort_unless(Auth::user()?->is_platform_admin === true, 403);
+        abort_if($this->isSelfHosted(), 403);
 
         $planCode = $this->tenantPlans[$tenantId] ?? '';
         $plan = SubscriptionPlan::query()->where('code', $planCode)->where('is_active', true)->firstOrFail();
@@ -450,9 +497,15 @@ final class PlatformTenantsManager extends Component
         $this->dispatch('toast', message: __('ui.saved_successfully'), type: 'success');
     }
 
+    public function updatePlan(int $tenantId, TenantContext $tenantContext, AuditLogger $audit): void
+    {
+        $this->changeTenantPlan($tenantId, $tenantContext, $audit);
+    }
+
     public function toggleSubscriptionStatus(int $tenantId, TenantContext $tenantContext, AuditLogger $audit): void
     {
         abort_unless(Auth::user()?->is_platform_admin === true, 403);
+        abort_if($this->isSelfHosted(), 403);
 
         $sub = $tenantContext->runWithoutTenantScope(
             fn () => Subscription::query()->where('tenant_id', $tenantId)->latest('id')->first()
@@ -480,12 +533,85 @@ final class PlatformTenantsManager extends Component
         $this->dispatch('toast', message: __('ui.saved_successfully'), type: 'success');
     }
 
+    public function toggleSubscriptionSuspension(int $tenantId, TenantContext $tenantContext, AuditLogger $audit): void
+    {
+        $this->toggleSubscriptionStatus($tenantId, $tenantContext, $audit);
+    }
+
+    public function openDeleteTenant(int $tenantId, TenantContext $tenantContext): void
+    {
+        abort_unless(Auth::user()?->is_platform_admin === true, 403);
+        abort_if($this->isSelfHosted(), 403);
+
+        $tenant = $tenantContext->runWithoutTenantScope(fn () => Tenant::query()->findOrFail($tenantId));
+
+        $this->resetValidation();
+        $this->deleteTenantId = $tenant->id;
+        $this->deleteTenantName = $tenant->name;
+        $this->deleteTenantSlug = $tenant->slug;
+        $this->deleteTenantConfirmSlug = '';
+        $this->showDeleteTenantModal = true;
+    }
+
+    public function deleteTenant(
+        TenantContext $tenantContext,
+        AuditLogger $audit,
+        ?int $tenantId = null,
+        ?string $confirmSlug = null,
+    ): void {
+        abort_unless(Auth::user()?->is_platform_admin === true, 403);
+        abort_if($this->isSelfHosted(), 403);
+
+        $targetId = $tenantId ?? $this->deleteTenantId;
+        if ($targetId === null) {
+            return;
+        }
+
+        $tenant = $tenantContext->runWithoutTenantScope(fn () => Tenant::query()->findOrFail($targetId));
+        $typedSlug = trim((string) ($confirmSlug ?? $this->deleteTenantConfirmSlug));
+
+        if ($typedSlug !== $tenant->slug) {
+            $this->addError('deleteTenantConfirmSlug', __('ui.delete_tenant_slug_mismatch'));
+            $this->dispatch('toast', message: __('ui.delete_tenant_slug_mismatch'), type: 'error');
+
+            return;
+        }
+
+        $deletedId = $tenant->id;
+        $deletedName = $tenant->name;
+        $deletedSlug = $tenant->slug;
+
+        $tenantContext->runWithoutTenantScope(function () use ($tenant): void {
+            DB::transaction(function () use ($tenant): void {
+                $tenant->delete();
+            });
+        });
+
+        if (session('active_tenant_id') === $deletedId) {
+            session()->forget('active_tenant_id');
+        }
+        unset($this->tenantPlans[$deletedId]);
+
+        $audit->log('platform.tenant.deleted', 'tenant', $deletedId, [
+            'name' => $deletedName,
+            'slug' => $deletedSlug,
+        ], tenantId: null);
+
+        $this->showDeleteTenantModal = false;
+        $this->deleteTenantId = null;
+        $this->deleteTenantName = '';
+        $this->deleteTenantSlug = '';
+        $this->deleteTenantConfirmSlug = '';
+        $this->dispatch('toast', message: __('ui.tenant_deleted_toast', ['slug' => $deletedSlug]), type: 'success');
+    }
+
     public function issueLicense(
         TenantContext $tenantContext,
         Ed25519LicenseService $licenseService,
         AuditLogger $audit,
     ): void {
         abort_unless(Auth::user()?->is_platform_admin === true, 403);
+        abort_if($this->isSelfHosted(), 403);
 
         $privateKey = (string) config('platform.license_private_key', '');
         if ($privateKey === '') {
@@ -495,6 +621,7 @@ final class PlatformTenantsManager extends Component
         }
 
         $this->validate([
+            'licenseeName' => ['nullable', 'string', 'max:160'],
             'licenseEdition' => ['required', 'string', 'max:60'],
             'licenseDays' => ['required', 'integer', 'min:1', 'max:3650'],
         ]);
@@ -502,6 +629,10 @@ final class PlatformTenantsManager extends Component
         $tenant = $this->licenseTenantId
             ? $tenantContext->runWithoutTenantScope(fn () => Tenant::query()->find($this->licenseTenantId))
             : null;
+
+        $resolvedLicensee = trim($this->licenseeName) !== ''
+            ? trim($this->licenseeName)
+            : ($tenant?->name ?? 'Instance-Wide');
 
         $issuedAt = now()->utc()->toImmutable();
         $expiresAt = $issuedAt->addDays($this->licenseDays);
@@ -511,6 +642,7 @@ final class PlatformTenantsManager extends Component
             'license_key_id' => $keyId,
             'edition' => trim($this->licenseEdition),
             'tenant_slug' => $tenant?->slug ?? 'instance-wide',
+            'licensee_name' => $resolvedLicensee,
             'issued_at' => $issuedAt->toIso8601String(),
             'expires_at' => $expiresAt->toIso8601String(),
         ];
@@ -532,8 +664,10 @@ final class PlatformTenantsManager extends Component
         $audit->log('license.issued', 'license', $license->id, [
             'license_key_id' => $keyId,
             'edition' => $license->edition,
+            'licensee_name' => $resolvedLicensee,
         ], tenantId: $tenant?->id);
 
+        $this->licenseeName = '';
         $this->dispatch('toast', message: __('ui.license_issued_toast', ['key' => $keyId]), type: 'success');
     }
 
@@ -552,6 +686,271 @@ final class PlatformTenantsManager extends Component
             $audit->log('license.verification_failed', 'license', $license->id, ['reason' => $result['reason']], tenantId: $license->tenant_id);
             $this->dispatch('toast', message: __('ui.license_invalid_toast', ['reason' => (string) $result['reason']]), type: 'error');
         }
+    }
+
+    public function toggleLicenseRevocation(int $licenseId, AuditLogger $audit): void
+    {
+        abort_unless(Auth::user()?->is_platform_admin === true, 403);
+        abort_if($this->isSelfHosted(), 403);
+
+        $license = License::query()->findOrFail($licenseId);
+        $nextStatus = $license->status === 'revoked' ? 'active' : 'revoked';
+
+        $license->forceFill(['status' => $nextStatus])->save();
+
+        $audit->log(
+            $nextStatus === 'revoked' ? 'platform.license.revoked' : 'platform.license.reactivated',
+            'license',
+            $license->id,
+            ['license_key_id' => $license->license_key_id, 'status' => $nextStatus],
+            tenantId: $license->tenant_id
+        );
+
+        $toastKey = $nextStatus === 'revoked' ? 'ui.license_revoked_toast' : 'ui.license_reactivated_toast';
+        $this->dispatch('toast', message: __($toastKey, ['key' => $license->license_key_id]), type: 'success');
+    }
+
+    public function openDeleteLicense(int $licenseId): void
+    {
+        abort_unless(Auth::user()?->is_platform_admin === true, 403);
+        abort_if($this->isSelfHosted(), 403);
+
+        $license = License::query()->findOrFail($licenseId);
+        $this->deleteLicenseId = $license->id;
+        $this->deleteLicenseKeyId = $license->license_key_id;
+        $this->showDeleteLicenseModal = true;
+    }
+
+    public function deleteLicense(AuditLogger $audit, ?int $licenseId = null): void
+    {
+        abort_unless(Auth::user()?->is_platform_admin === true, 403);
+        abort_if($this->isSelfHosted(), 403);
+
+        $targetId = $licenseId ?? $this->deleteLicenseId;
+        if ($targetId === null) {
+            return;
+        }
+
+        $license = License::query()->findOrFail($targetId);
+        $deletedId = $license->id;
+        $deletedKey = $license->license_key_id;
+        $deletedTenantId = $license->tenant_id;
+
+        $license->delete();
+
+        $audit->log('platform.license.deleted', 'license', $deletedId, [
+            'license_key_id' => $deletedKey,
+        ], tenantId: $deletedTenantId);
+
+        $this->showDeleteLicenseModal = false;
+        $this->deleteLicenseId = null;
+        $this->deleteLicenseKeyId = '';
+        $this->dispatch('toast', message: __('ui.license_deleted_toast', ['key' => $deletedKey]), type: 'success');
+    }
+
+    public function updatedImportLicenseFile(): void
+    {
+        abort_unless(Auth::user()?->is_platform_admin === true, 403);
+
+        if ($this->importLicenseFile !== null && method_exists($this->importLicenseFile, 'get')) {
+            $this->importLicenseJson = (string) $this->importLicenseFile->get();
+        }
+    }
+
+    public function exportLicense(int $licenseId, AuditLogger $audit): ?StreamedResponse
+    {
+        abort_unless(Auth::user()?->is_platform_admin === true, 403);
+        abort_if($this->isSelfHosted(), 403);
+
+        $license = License::query()->findOrFail($licenseId);
+        if ($license->status === 'revoked') {
+            $this->dispatch('toast', message: __('ui.license_revoked_export_blocked'), type: 'error');
+
+            return null;
+        }
+
+        $bundle = $this->buildLicenseBundle($license);
+
+        $audit->log('license.exported', 'license', $license->id, [
+            'license_key_id' => $license->license_key_id,
+        ], tenantId: $license->tenant_id);
+
+        $json = json_encode($bundle, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+
+        return response()->streamDownload(static function () use ($json): void {
+            echo $json;
+        }, $license->license_key_id.'.json', [
+            'Content-Type' => 'application/json; charset=utf-8',
+        ]);
+    }
+
+    public function openPreviewLicense(int $licenseId): void
+    {
+        abort_unless(Auth::user()?->is_platform_admin === true, 403);
+
+        $license = License::query()->findOrFail($licenseId);
+        $this->previewLicenseKeyId = $license->license_key_id;
+        $this->previewLicenseJsonText = json_encode(
+            $this->buildLicenseBundle($license),
+            JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR
+        );
+        $this->showLicenseJsonModal = true;
+    }
+
+    public function importLicense(
+        TenantContext $tenantContext,
+        Ed25519LicenseService $licenseService,
+        AuditLogger $audit,
+    ): void {
+        abort_unless(Auth::user()?->is_platform_admin === true, 403);
+
+        $this->resetValidation();
+
+        if ($this->importLicenseFile !== null) {
+            $this->validate([
+                'importLicenseFile' => ['nullable', 'file', 'max:256'],
+            ]);
+            if (trim($this->importLicenseJson) === '' && method_exists($this->importLicenseFile, 'get')) {
+                $this->importLicenseJson = (string) $this->importLicenseFile->get();
+            }
+        }
+
+        $raw = trim($this->importLicenseJson);
+        if ($raw === '') {
+            $this->addError('importLicenseJson', __('ui.license_json_invalid'));
+            $this->dispatch('toast', message: __('ui.license_json_invalid'), type: 'error');
+
+            return;
+        }
+
+        try {
+            $decoded = json_decode($raw, true, 16, JSON_THROW_ON_ERROR);
+        } catch (Throwable) {
+            $this->addError('importLicenseJson', __('ui.license_json_invalid'));
+            $this->dispatch('toast', message: __('ui.license_json_invalid'), type: 'error');
+
+            return;
+        }
+
+        if (! is_array($decoded) || ! is_array($decoded['payload'] ?? null) || ! is_string($decoded['signature'] ?? null)) {
+            $this->addError('importLicenseJson', __('ui.license_json_invalid'));
+            $this->dispatch('toast', message: __('ui.license_json_invalid'), type: 'error');
+
+            return;
+        }
+
+        /** @var array<string, mixed> $payload */
+        $payload = $decoded['payload'];
+        $signature = trim((string) $decoded['signature']);
+
+        // Reject mismatches between outer wrapper fields and signed payload fields.
+        if (isset($decoded['license_key_id']) && (string) $decoded['license_key_id'] !== (string) ($payload['license_key_id'] ?? '')) {
+            $this->rejectLicenseImport($audit, __('ui.license_payload_mismatch'));
+
+            return;
+        }
+        if (isset($decoded['edition']) && (string) $decoded['edition'] !== (string) ($payload['edition'] ?? '')) {
+            $this->rejectLicenseImport($audit, __('ui.license_payload_mismatch'));
+
+            return;
+        }
+        if (isset($decoded['licensee_name']) && (string) $decoded['licensee_name'] !== (string) ($payload['licensee_name'] ?? '')) {
+            $this->rejectLicenseImport($audit, __('ui.license_payload_mismatch'));
+
+            return;
+        }
+        if (isset($decoded['expires_at']) && isset($payload['expires_at'])) {
+            try {
+                if (CarbonImmutable::parse((string) $decoded['expires_at'])->ne(CarbonImmutable::parse((string) $payload['expires_at']))) {
+                    $this->rejectLicenseImport($audit, __('ui.license_payload_mismatch'));
+
+                    return;
+                }
+            } catch (Throwable) {
+                $this->rejectLicenseImport($audit, __('ui.license_payload_mismatch'));
+
+                return;
+            }
+        }
+
+        $verify = $licenseService->verify($payload, $signature);
+        if (! $verify['valid']) {
+            $reason = (string) ($verify['reason'] ?? 'Invalid signature');
+            $this->rejectLicenseImport($audit, __('ui.license_invalid_toast', ['reason' => $reason]), [
+                'license_key_id' => $payload['license_key_id'] ?? null,
+                'reason' => $reason,
+            ]);
+
+            return;
+        }
+
+        $keyId = trim((string) $payload['license_key_id']);
+        $edition = trim((string) $payload['edition']);
+        $tenantSlug = trim((string) ($payload['tenant_slug'] ?? 'instance-wide'));
+
+        $tenant = ($tenantSlug !== '' && $tenantSlug !== 'instance-wide')
+            ? $tenantContext->runWithoutTenantScope(fn () => Tenant::query()->where('slug', $tenantSlug)->first())
+            : null;
+
+        try {
+            $issuedAt = isset($payload['issued_at'])
+                ? CarbonImmutable::parse((string) $payload['issued_at'])
+                : now()->utc()->toImmutable();
+            $expiresAt = CarbonImmutable::parse((string) $payload['expires_at']);
+        } catch (Throwable) {
+            $this->rejectLicenseImport($audit, __('ui.license_json_invalid'));
+
+            return;
+        }
+
+        $license = License::query()->updateOrCreate(
+            ['license_key_id' => $keyId],
+            [
+                'tenant_id' => $tenant?->id,
+                'edition' => $edition,
+                'payload_json' => $payload,
+                'signature' => $signature,
+                'status' => 'active',
+                'issued_at' => $issuedAt,
+                'expires_at' => $expiresAt,
+                'verified_at' => now(),
+            ]
+        );
+
+        $audit->log('license.imported', 'license', $license->id, [
+            'license_key_id' => $license->license_key_id,
+            'edition' => $license->edition,
+            'tenant_slug' => $tenantSlug,
+        ], tenantId: $tenant?->id);
+
+        $this->importLicenseJson = '';
+        $this->importLicenseFile = null;
+        $this->dispatch('toast', message: __('ui.license_imported_toast', ['key' => $license->license_key_id]), type: 'success');
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function buildLicenseBundle(License $license): array
+    {
+        return [
+            'license_key_id' => $license->license_key_id,
+            'edition' => $license->edition,
+            'payload' => is_array($license->payload_json) ? $license->payload_json : [],
+            'signature' => $license->signature,
+            'issued_at' => $license->issued_at?->toIso8601String(),
+            'expires_at' => $license->expires_at?->toIso8601String(),
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $meta
+     */
+    private function rejectLicenseImport(AuditLogger $audit, string $message, array $meta = []): void
+    {
+        $audit->log('license.import_rejected', 'license', null, array_merge(['error' => $message], $meta), tenantId: null);
+        $this->addError('importLicenseJson', $message);
+        $this->dispatch('toast', message: $message, type: 'error');
     }
 
     public function render(TenantContext $tenantContext, Ed25519LicenseService $licenseService): View
