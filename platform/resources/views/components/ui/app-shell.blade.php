@@ -100,8 +100,13 @@
             class="fixed inset-y-0 start-0 z-50 flex h-screen w-64 shrink-0 flex-col border-e border-slate-800 bg-slate-950 text-slate-200 transition-all duration-200 lg:sticky lg:top-0 lg:z-20 lg:h-screen"
         >
             {{-- Brand --}}
+            @php
+                $brandHref = $ctx->hasPermission('dashboard.view')
+                    ? route('dashboard')
+                    : ($user?->is_platform_admin ? route('platform.tenants') : route('alerts.index'));
+            @endphp
             <div class="flex h-16 shrink-0 items-center justify-between border-b border-slate-800 px-4">
-                <a href="{{ route('dashboard') }}" class="flex items-center gap-3 overflow-hidden">
+                <a href="{{ $brandHref }}" class="flex items-center gap-3 overflow-hidden">
                     <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-sky-600 font-bold text-white shadow-sm">
                         RB
                     </span>

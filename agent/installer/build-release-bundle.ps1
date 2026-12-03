@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
     Builds a self-contained single-file win-x64 customer release bundle of RemoteSyncAgent (.NET 10).
 #>

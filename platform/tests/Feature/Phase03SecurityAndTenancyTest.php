@@ -232,4 +232,28 @@ final class Phase03SecurityAndTenancyTest extends TestCase
             ->assertOk()
             ->assertSee('RYD-MAIN');
     }
+
+    public function test_tenantless_platform_admin_login_and_dashboard_redirect_cleanly_to_platform_tenants(): void
+    {
+        $platformAdmin = User::query()->where('email', 'admin@platform.local')->firstOrFail();
+
+        // Simulate stale intended URL (/dashboard) saved when unauthenticated user hit /dashboard
+        $this->withSession(['url.intended' => url('/dashboard')])
+            ->post('/login', [
+                'email' => 'admin@platform.local',
+                'password' => 'Demo@Phase03!',
+            ])
+            ->assertRedirect(route('platform.tenants'));
+
+        // Direct navigation to /dashboard without tenant membership redirects to /platform/tenants instead of 403
+        $this->actingAs($platformAdmin)
+            ->get('/dashboard')
+            ->assertRedirect(route('platform.tenants'));
+
+        // Visiting /platform/tenants shows brand logo linking back to /platform/tenants cleanly
+        $this->actingAs($platformAdmin)
+            ->get('/platform/tenants')
+            ->assertOk()
+            ->assertSee('href="'.route('platform.tenants').'"', false);
+    }
 }

@@ -754,5 +754,15 @@
 - **حزمة التحقق النهائية لإصدار `v2.1.0`**:
   - اجتياز `php -l` (**`177 / 177`** ملف PHP ضمن `app/routes/migrations/tests` دون أخطاء)، وفحص تباين التحويم الليلي (`missing=0`)، وبناء Vite (`1.07s`)، واختبارات `.NET 10` (`dotnet test -c Release --no-restore`: **`14 / 14`**)، واختبارات Laravel PHPUnit ([`Phase11ProductionGapsTest.php`](file:///c:/xampp/htdocs/myproject/platform/tests/Feature/Phase11ProductionGapsTest.php) وجميع الاختبارات: **`68 / 68`**، **`667`** تأكيداً) دون المساس بأي من قواعد البيانات الحية.
 
+### 41. إصلاح توجيه مدير المنصة (بدون عضوية مستأجر) لمنع خطأ `403 dashboard.view`:
+- **التاريخ**: 2026-12-03
+- **السبب**: عند تسجيل دخول مدير المنصة (`admin@platform.local`, `is_platform_admin = true`, `memberships = 0`) مع وجود `url.intended` يشير إلى `/dashboard` أو عند النقر على رابط الشعار الجانبي أو فتح `/dashboard` مباشرة، كان يُعترض بـ `403 | Missing required permission [dashboard.view].`.
+- **الإصلاح الجراحي**:
+  - تحديث [`AuthController.php`](file:///c:/xampp/htdocs/myproject/platform/app/Presentation/Http/Controllers/Web/AuthController.php) لتوجيه مدير المنصة بدون عضوية مباشرة إلى `/platform/tenants` مع مسح `url.intended` العالق.
+  - تحديث [`app-shell.blade.php`](file:///c:/xampp/htdocs/myproject/platform/resources/views/components/ui/app-shell.blade.php) لتوجيه رابط الشعار `RB` نحو `/platform/tenants` عندما يفتقد المستخدم صلاحية `dashboard.view` ويكون مدير منصة.
+  - تحديث [`CheckPermission.php`](file:///c:/xampp/htdocs/myproject/platform/app/Presentation/Http/Middleware/CheckPermission.php) لتحويل مدير المنصة (بدون عضوية) تلقائياً إلى `/platform/tenants` عند زيارة `/dashboard`.
+  - إضافة اختبار الارتداد في [`Phase03SecurityAndTenancyTest.php`](file:///c:/xampp/htdocs/myproject/platform/tests/Feature/Phase03SecurityAndTenancyTest.php) واجتياز `php -l` وكامل الاختبارات (`69 / 69` اختباراً، `673` تأكيداً).
+
+
 
 

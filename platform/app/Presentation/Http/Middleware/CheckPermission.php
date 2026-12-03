@@ -20,6 +20,16 @@ final class CheckPermission
         $candidates = array_values(array_filter(array_map('trim', explode('|', $permission))));
 
         if (! $this->tenantContext->hasAnyPermission($candidates)) {
+            $user = $request->user();
+            if (
+                $user !== null
+                && $user->is_platform_admin
+                && $this->tenantContext->membership() === null
+                && in_array('dashboard.view', $candidates, true)
+            ) {
+                return redirect()->route('platform.tenants');
+            }
+
             abort(403, "Missing required permission [{$permission}].");
         }
 

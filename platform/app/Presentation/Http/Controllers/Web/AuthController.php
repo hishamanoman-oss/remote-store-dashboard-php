@@ -22,7 +22,11 @@ final class AuthController
             /** @var User $user */
             $user = Auth::user();
 
-            return redirect()->intended($user->is_platform_admin && $user->activeMemberships()->doesntExist() ? route('platform.tenants') : route('dashboard'));
+            if ($user->is_platform_admin && $user->activeMemberships()->doesntExist()) {
+                return redirect()->route('platform.tenants');
+            }
+
+            return redirect()->intended(route('dashboard'));
         }
 
         return view('auth.login');
@@ -123,11 +127,13 @@ final class AuthController
             actorUserId: $user->id,
         );
 
-        $fallbackRoute = ($user->is_platform_admin && $defaultMembership === null)
-            ? route('platform.tenants')
-            : route('dashboard');
+        if ($user->is_platform_admin && $defaultMembership === null) {
+            $request->session()->forget('url.intended');
 
-        return redirect()->intended($fallbackRoute);
+            return redirect()->route('platform.tenants');
+        }
+
+        return redirect()->intended(route('dashboard'));
     }
 
     public function logout(Request $request, AuditLogger $audit, TenantContext $tenantContext): RedirectResponse
