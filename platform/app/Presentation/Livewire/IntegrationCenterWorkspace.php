@@ -36,6 +36,10 @@ final class IntegrationCenterWorkspace extends Component
     /** @var array<string, array<string, string>> */
     public array $discoveredSchema = [];
 
+    public string $schemaDiscoveryOrigin = '';
+
+    public ?string $schemaDiscoveredAt = null;
+
     /** @var array<string, mixed>|null */
     public ?array $reconciliationResult = null;
 
@@ -89,6 +93,9 @@ final class IntegrationCenterWorkspace extends Component
 
         $first = DataSource::query()->orderBy('id')->first();
         $this->selectedSourceId = $first?->id;
+        if ($first !== null) {
+            $this->hydrateAgentSchemaFromSource($first);
+        }
     }
 
     #[On('sync-realtime-refresh')]
@@ -113,6 +120,9 @@ final class IntegrationCenterWorkspace extends Component
         $this->selectedSourceId = $source->id;
         $this->connectionTestResult = null;
         $this->discoveredSchema = [];
+        $this->schemaDiscoveryOrigin = '';
+        $this->schemaDiscoveredAt = null;
+        $this->hydrateAgentSchemaFromSource($source);
         $this->reconciliationResult = null;
         $this->generatedEnrollmentCode = null;
     }
@@ -318,10 +328,20 @@ final class IntegrationCenterWorkspace extends Component
         Gate::authorize('manage', $source);
 
         $this->selectedSourceId = $source->id;
+
+        if ($this->hydrateAgentSchemaFromSource($source)) {
+            $this->activeTab = 'mappings';
+            $this->dispatch('toast', message: __('ui.schema_loaded_from_agent'), type: 'success');
+
+            return;
+        }
+
         $connector = new LocalMysqlReadOnlyConnector($source);
 
         try {
             $this->discoveredSchema = $connector->discoverSchema();
+            $this->schemaDiscoveryOrigin = 'direct';
+            $this->schemaDiscoveredAt = now()->toDateTimeString();
             $this->activeTab = 'mappings';
         } catch (Throwable $e) {
             $this->dispatch('toast', message: $e->getMessage(), type: 'error');
@@ -386,10 +406,14 @@ final class IntegrationCenterWorkspace extends Component
         }
         Gate::authorize('manage', $source);
 
-        if ($this->discoveredSchema === []) {
+        if ($this->discoveredSchema === [] && ! $this->hydrateAgentSchemaFromSource($source)) {
             $connector = new LocalMysqlReadOnlyConnector($source);
             try {
                 $this->discoveredSchema = $connector->discoverSchema();
+                $this->schemaDiscoveryOrigin = 'direct';
+                $this->schemaDiscoveredAt = now()->toDateTimeString();
+            } catch (Throwable) {
+                $this->discoveredSchema = [];
             } finally {
                 $connector->disconnect();
             }
@@ -633,6 +657,9 @@ final class IntegrationCenterWorkspace extends Component
             $selectedSource = $sources->first();
             $this->selectedSourceId = $selectedSource?->id;
         }
+        if ($selectedSource !== null && $this->discoveredSchema === []) {
+            $this->hydrateAgentSchemaFromSource($selectedSource);
+        }
 
         $instances = $selectedSource
             ? ConnectorInstance::query()->where('data_source_id', $selectedSource->id)->latest('id')->get()
@@ -659,6 +686,20 @@ final class IntegrationCenterWorkspace extends Component
             'syncErrors' => $syncErrors,
             'canManage' => $tenantContext->hasPermission('integrations.manage'),
         ]);
+    }
+
+    private function hydrateAgentSchemaFromSource(DataSource $source): bool
+    {
+        $agentSchema = $source->discovered_schema_json;
+        if (! is_array($agentSchema) || $agentSchema === []) {
+            return false;
+        }
+
+        $this->discoveredSchema = $agentSchema;
+        $this->schemaDiscoveryOrigin = 'agent';
+        $this->schemaDiscoveredAt = $source->schema_discovered_at?->toDateTimeString();
+
+        return true;
     }
 
     private function selectedSource(): ?DataSource

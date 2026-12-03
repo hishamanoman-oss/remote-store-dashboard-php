@@ -1,11 +1,12 @@
 param(
     [string]$Database = '',
     [string]$DbHost = '127.0.0.1',
-    [int]$Port = 3307,
+    [int]$Port = 3306,
     [string]$Username = '',
     [string]$Password = '',
     [string]$OutputDir = '',
-    [string]$MariaDbBinDir = 'C:\rbd-runtime\mariadb\bin'
+    [Alias('MariaDbBinDir')]
+    [string]$BinDir = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -27,6 +28,23 @@ function Read-DotEnvValue([string]$Path, [string]$Key, [string]$Fallback = '') {
     return $Fallback
 }
 
+function Resolve-DumpBinary([string]$ExplicitBinDir) {
+    if (-not [string]::IsNullOrWhiteSpace($ExplicitBinDir)) {
+        foreach ($name in @('mariadb-dump.exe', 'mysqldump.exe', 'mariadb-dump', 'mysqldump')) {
+            $candidate = Join-Path $ExplicitBinDir $name
+            if (Test-Path $candidate) { return $candidate }
+        }
+        throw "mariadb-dump/mysqldump not found inside BinDir: $ExplicitBinDir"
+    }
+
+    foreach ($cmdName in @('mariadb-dump', 'mysqldump')) {
+        $cmd = Get-Command $cmdName -ErrorAction SilentlyContinue
+        if ($cmd) { return $cmd.Source }
+    }
+
+    throw 'Neither mariadb-dump nor mysqldump was found in PATH. Install MariaDB/MySQL client tools and add them to PATH, or pass -BinDir.'
+}
+
 if ([string]::IsNullOrWhiteSpace($Database)) {
     $Database = Read-DotEnvValue $envFile 'DB_DATABASE' 'rbd_platform'
 }
@@ -44,10 +62,7 @@ if (-not (Test-Path $OutputDir)) {
     New-Item -ItemType Directory -Path $OutputDir -Force | Out-Null
 }
 
-$dumpExe = Join-Path $MariaDbBinDir 'mariadb-dump.exe'
-if (-not (Test-Path $dumpExe)) {
-    throw "mariadb-dump.exe not found at $dumpExe. Standalone MariaDB runtime is required (NO XAMPP)."
-}
+$dumpExe = Resolve-DumpBinary $BinDir
 
 $timestamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 $dumpFile = Join-Path $OutputDir "$Database-$timestamp.sql"
@@ -70,7 +85,7 @@ $argsList += $Database
 
 & $dumpExe @argsList
 if ($LASTEXITCODE -ne 0) {
-    throw "mariadb-dump failed with exit code $LASTEXITCODE"
+    throw "Database dump failed with exit code $LASTEXITCODE"
 }
 
 $hash = (Get-FileHash -Path $dumpFile -Algorithm SHA256).Hash.ToLowerInvariant()

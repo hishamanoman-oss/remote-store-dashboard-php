@@ -117,6 +117,38 @@ public sealed class SyncWorkerService : BackgroundService
             _logger.LogWarning("Unable to refresh remote config (will continue with local checkpoints & outbox): {Err}", SecretRedactor.Redact(ex.Message));
         }
 
+        // 1b. Push read-only MySQL schema snapshot to Platform API on startup or when schema changes (or periodically every 30m)
+        if (_captureProvider is IncrementalPollingCaptureProvider)
+        {
+            try
+            {
+                var snapshot = await IncrementalPollingCaptureProvider.DiscoverSchemaSnapshotAsync(secrets.MysqlConnectionString, ct);
+                if (snapshot.Count > 0)
+                {
+                    var schemaHash = IncrementalPollingCaptureProvider.ComputeSchemaHash(snapshot);
+                    var previousHash = store.GetState("last_schema_hash");
+                    var lastPushedStr = store.GetState("last_schema_pushed_utc");
+                    var shouldRefreshPeriodic = !DateTimeOffset.TryParse(lastPushedStr, out var lastPushed)
+                        || (DateTimeOffset.UtcNow - lastPushed) >= TimeSpan.FromMinutes(30);
+
+                    if (!string.Equals(previousHash, schemaHash, StringComparison.Ordinal) || shouldRefreshPeriodic)
+                    {
+                        var uploaded = await _apiClient.UploadSchemaAsync(secrets.ApiBaseUrl, secrets.BearerToken, snapshot, ct);
+                        if (uploaded)
+                        {
+                            store.SetState("last_schema_hash", schemaHash);
+                            store.SetState("last_schema_pushed_utc", DateTimeOffset.UtcNow.ToString("O"));
+                            _logger.LogInformation("Pushed schema snapshot ({Tables} tables) to Platform API.", snapshot.Count);
+                        }
+                    }
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _logger.LogWarning("Schema snapshot discovery/push skipped: {Err}", SecretRedactor.Redact(ex.Message));
+            }
+        }
+
         // 2. Capture incremental changes from local read-only MySQL/MariaDB into durable SQLite outbox
         try
         {

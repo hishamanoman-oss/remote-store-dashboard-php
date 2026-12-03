@@ -16,6 +16,7 @@ agent/**/.vs/
 *.db
 agent/runtime-data/
 agent/artifacts/
+dist/
 platform/storage/backups/
 
 # Local-only store simulation databases & helper scripts (kept on disk only, excluded from GitHub)

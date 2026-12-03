@@ -158,7 +158,17 @@
             @if ($discoveredSchema !== [])
                 <div data-testid="discovered-schema-panel" class="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
                     <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
-                        <h2 class="text-sm font-bold text-slate-800 dark:text-white">{{ __('ui.discovered_schema_title') }}</h2>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <h2 class="text-sm font-bold text-slate-800 dark:text-white">{{ __('ui.discovered_schema_title') }}</h2>
+                            @if ($schemaDiscoveryOrigin === 'agent')
+                                <span data-testid="schema-agent-badge" class="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
+                                    {{ __('ui.discovered_via_agent') }}
+                                    @if ($schemaDiscoveredAt)
+                                        <span class="font-mono opacity-80">({{ $schemaDiscoveredAt }})</span>
+                                    @endif
+                                </span>
+                            @endif
+                        </div>
                         @if ($canManage)
                             <button type="button" wire:click="autoSuggestMappings" data-testid="auto-map-schema-btn" class="rounded-lg bg-sky-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-sky-600">
                                 {{ __('ui.auto_map_discovered_schema') }}

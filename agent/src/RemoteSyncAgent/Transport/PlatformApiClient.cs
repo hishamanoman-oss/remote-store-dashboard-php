@@ -76,6 +76,12 @@ public interface IPlatformApiClient
 
     Task<AgentConfigResponse?> FetchConfigAsync(string apiBaseUrl, string bearerToken, CancellationToken ct);
 
+    Task<bool> UploadSchemaAsync(
+        string apiBaseUrl,
+        string bearerToken,
+        IReadOnlyDictionary<string, Dictionary<string, string>> tables,
+        CancellationToken ct);
+
     Task<(bool Success, int StatusCode, SyncBatchResponse? Body, string? Error)> SendSyncBatchAsync(
         string apiBaseUrl,
         string bearerToken,
@@ -158,6 +164,29 @@ public sealed class PlatformApiClient : IPlatformApiClient
         }
 
         return await response.Content.ReadFromJsonAsync<AgentConfigResponse>(cancellationToken: ct);
+    }
+
+    public async Task<bool> UploadSchemaAsync(
+        string apiBaseUrl,
+        string bearerToken,
+        IReadOnlyDictionary<string, Dictionary<string, string>> tables,
+        CancellationToken ct)
+    {
+        var url = $"{apiBaseUrl.TrimEnd('/')}/api/v1/agent/schema";
+        using var req = new HttpRequestMessage(HttpMethod.Post, url);
+        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", bearerToken);
+        req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+        req.Content = JsonContent.Create(new { tables });
+
+        try
+        {
+            using var response = await _http.SendAsync(req, ct);
+            return response.IsSuccessStatusCode;
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     public async Task<(bool Success, int StatusCode, SyncBatchResponse? Body, string? Error)> SendSyncBatchAsync(

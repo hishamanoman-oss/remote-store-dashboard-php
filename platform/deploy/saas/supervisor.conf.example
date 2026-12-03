@@ -1,0 +1,40 @@
+; Example Supervisor configuration for Remote Business Dashboard (SaaS / Linux Production)
+; Install at /etc/supervisor/conf.d/rbd-platform.conf, then run:
+;   sudo supervisorctl reread && sudo supervisorctl update && sudo supervisorctl start rbd-platform:*
+
+[program:rbd-queue-worker]
+process_name=%(program_name)s_%(process_num)02d
+command=php /var/www/rbd/platform/artisan queue:work database --sleep=3 --tries=3 --max-time=3600
+autostart=true
+autorestart=true
+stopasgroup=true
+killasgroup=true
+user=www-data
+numprocs=2
+redirect_stderr=true
+stdout_logfile=/var/www/rbd/platform/storage/logs/supervisor-queue.log
+stopwaitsecs=60
+
+[program:rbd-scheduler]
+process_name=%(program_name)s
+command=php /var/www/rbd/platform/artisan schedule:work
+autostart=true
+autorestart=true
+user=www-data
+redirect_stderr=true
+stdout_logfile=/var/www/rbd/platform/storage/logs/supervisor-scheduler.log
+
+[program:rbd-reverb]
+process_name=%(program_name)s
+command=php /var/www/rbd/platform/artisan reverb:start --host=127.0.0.1 --port=8080
+autostart=true
+autorestart=true
+stopasgroup=true
+killasgroup=true
+user=www-data
+minfds=10240
+redirect_stderr=true
+stdout_logfile=/var/www/rbd/platform/storage/logs/supervisor-reverb.log
+
+[group:rbd-platform]
+programs=rbd-queue-worker,rbd-scheduler,rbd-reverb

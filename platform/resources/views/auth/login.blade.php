@@ -9,6 +9,10 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
+    <meta name="theme-color" content="#0f172a">
+    <link rel="manifest" href="{{ asset('manifest.json') }}">
+    <link rel="icon" type="image/svg+xml" href="{{ asset('icons/icon.svg') }}">
+    <link rel="apple-touch-icon" href="{{ asset('icons/icon-192.png') }}">
     <title>{{ __('ui.login_title') }} — {{ __('ui.app_name') }}</title>
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
@@ -33,6 +37,12 @@
         <div class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-8">
             <h2 class="text-xl font-bold text-slate-900 dark:text-white">{{ __('ui.login_title') }}</h2>
             <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">{{ __('ui.login_subtitle') }}</p>
+
+            @if (session('status'))
+                <div data-testid="login-status" class="mt-4 rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-200">
+                    {{ session('status') }}
+                </div>
+            @endif
 
             @if ($errors->any())
                 <div data-testid="login-error" class="mt-4 rounded-xl border border-rose-300 bg-rose-50 px-4 py-3 text-sm text-rose-800 dark:border-rose-800 dark:bg-rose-950/50 dark:text-rose-200">
@@ -69,10 +79,15 @@
                     >
                 </div>
 
-                <label class="flex items-center gap-2 text-sm text-slate-600 dark:text-slate-400">
-                    <input type="checkbox" name="remember" class="rounded border-slate-300 text-sky-600 focus:ring-sky-500">
-                    <span>{{ __('ui.remember_me') }}</span>
-                </label>
+                <div class="flex items-center justify-between gap-2">
+                    <label class="flex items-center gap-2 text-sm text-slate-600 dark:text-slate-400">
+                        <input type="checkbox" name="remember" class="rounded border-slate-300 text-sky-600 focus:ring-sky-500">
+                        <span>{{ __('ui.remember_me') }}</span>
+                    </label>
+                    <a href="{{ route('password.request') }}" data-testid="forgot-password-link" class="text-xs font-semibold text-sky-700 hover:underline dark:text-sky-400">
+                        {{ __('ui.forgot_password_link') }}
+                    </a>
+                </div>
 
                 <button
                     type="submit"

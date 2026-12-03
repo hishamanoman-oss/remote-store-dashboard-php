@@ -5,6 +5,7 @@ use App\Presentation\Http\Middleware\CheckPermission;
 use App\Presentation\Http\Middleware\EnsurePlatformAdmin;
 use App\Presentation\Http\Middleware\EnsureSubscriptionActive;
 use App\Presentation\Http\Middleware\EnsureUserIsActive;
+use App\Presentation\Http\Middleware\EnsureValidSelfHostedLicense;
 use App\Presentation\Http\Middleware\ResolveTenantContext;
 use App\Presentation\Http\Middleware\SecurityHeadersMiddleware;
 use App\Presentation\Http\Middleware\SetLocaleMiddleware;
@@ -29,6 +30,7 @@ return Application::configure(basePath: dirname(__DIR__))
             EnsureUserIsActive::class,
             ResolveTenantContext::class,
             EnsureSubscriptionActive::class,
+            EnsureValidSelfHostedLicense::class,
         ]);
 
         $middleware->api(append: [

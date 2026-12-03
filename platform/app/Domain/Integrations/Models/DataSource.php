@@ -29,6 +29,8 @@ final class DataSource extends Model
         'last_heartbeat_at',
         'last_successful_sync_at',
         'last_error_summary',
+        'discovered_schema_json',
+        'schema_discovered_at',
     ];
 
     protected $hidden = [
@@ -41,8 +43,10 @@ final class DataSource extends Model
             'sync_interval_seconds' => 'integer',
             'capabilities_json' => 'array',
             'config_encrypted' => 'encrypted:array',
+            'discovered_schema_json' => 'array',
             'last_heartbeat_at' => 'datetime',
             'last_successful_sync_at' => 'datetime',
+            'schema_discovered_at' => 'datetime',
         ];
     }
 

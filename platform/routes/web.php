@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Presentation\Http\Controllers\Web\AuthController;
 use App\Presentation\Http\Controllers\Web\ContextController;
 use App\Presentation\Http\Controllers\Web\OrderInvoiceController;
+use App\Presentation\Http\Controllers\Web\PasswordResetController;
 use App\Presentation\Http\Controllers\Web\ReportDownloadController;
 use App\Presentation\Http\Controllers\Web\SystemStatusController;
 use App\Presentation\Livewire\AlertsCenterWorkspace;
@@ -45,6 +46,15 @@ Route::middleware('guest')->group(function (): void {
     Route::post('/login', [AuthController::class, 'login'])
         ->middleware('throttle:login')
         ->name('login.attempt');
+
+    Route::get('/forgot-password', [PasswordResetController::class, 'showForgotForm'])->name('password.request');
+    Route::post('/forgot-password', [PasswordResetController::class, 'sendResetLink'])
+        ->middleware('throttle:login')
+        ->name('password.email');
+    Route::get('/reset-password/{token}', [PasswordResetController::class, 'showResetForm'])->name('password.reset');
+    Route::post('/reset-password', [PasswordResetController::class, 'resetPassword'])
+        ->middleware('throttle:login')
+        ->name('password.update');
 });
 
 Route::middleware(['auth', 'active.user', 'tenant.context'])->group(function (): void {
@@ -124,4 +134,12 @@ Route::middleware(['auth', 'active.user', 'tenant.context'])->group(function ():
     Route::get('/platform/tenants', PlatformTenantsManager::class)
         ->middleware('platform.admin')
         ->name('platform.tenants');
+
+    Route::get('/license-required', function (\App\Presentation\Http\Middleware\EnsureValidSelfHostedLicense $licenseGate) {
+        if ((string) config('platform.deployment_mode', 'saas') !== 'self_hosted' || $licenseGate->hasValidActiveLicense()) {
+            return redirect()->route('dashboard');
+        }
+
+        return response()->view('license-required', [], 403);
+    })->name('license.required');
 });

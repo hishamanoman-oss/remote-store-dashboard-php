@@ -2,6 +2,27 @@
 
 All notable changes to **Remote Business Dashboard (RBD)** are documented in this file.
 
+## [2.1.0] - 2026-12-03
+
+### Added — Real-Customer Production Readiness (Gaps A–E)
+- **Gap A — Remote Agent-Driven Schema Discovery (`POST /api/v1/agent/schema`):**
+  - Added nullable `discovered_schema_json` and `schema_discovered_at` columns to `data_sources` (`2026_12_03_000018_add_discovered_schema_to_data_sources.php`) and updated `DataSource` model.
+  - Added throttled, connector-authenticated `AgentController::uploadSchema` (`POST /api/v1/agent/schema`) with strict SQL identifier validation and `audit_logs` tracking (`integration.schema_pushed_by_agent`).
+  - Updated `IntegrationCenterWorkspace::discoverSchema()` and `autoSuggestMappings()` to use agent-pushed schemas without requiring cloud-to-local TCP access (with direct MySQL fallback when absent), displaying a **Discovered via Local Sync Agent** badge and timestamp.
+  - Updated `.NET 10` `RemoteSyncAgent` (`IncrementalPollingCaptureProvider`, `PlatformApiClient`, `SyncWorkerService`) to query local `INFORMATION_SCHEMA.COLUMNS`, compute a deterministic SHA-256 hash, and upload schema snapshots on startup and schema changes.
+- **Gap B — Runtime Self-Hosted Ed25519 License Gate (`EnsureValidSelfHostedLicense`):**
+  - Added `EnsureValidSelfHostedLicense` middleware in the `web` group enforcing active, non-revoked, non-expired cryptographically verified `Ed25519` licenses whenever `PLATFORM_DEPLOYMENT_MODE=self_hosted` (no-op in `saas` mode; `/login`, `/logout`, `/forgot-password`, `/reset-password/*`, `/system-status`, `/preferences/*`, `/platform/tenants`, `/license-required`, `/up`, and `/api/*` remain accessible).
+  - Redirects Platform Admins to `/platform/tenants` with a visible alert banner and presents regular users a clean bilingual `403` `/license-required` page with zero stack traces.
+- **Gap C — Portable Installers, Production Templates & Zero-Demo Bootstrap:**
+  - Added `platform:bootstrap` Artisan command (`BootstrapProductionCommand`) seeding RBAC permissions, roles, commercial plans, and optional initial tenant/admin without demo data.
+  - Updated `platform/scripts/self-hosted-install.ps1`, `backup-db.ps1`, and `restore-db.ps1` to auto-detect `php` / `mariadb-dump` / `mysqldump` / `mariadb` / `mysql` from `PATH`, default port `3306`, auto-run `key:generate`, and support non-interactive or prompted customer bootstrapping.
+  - Updated `.env.saas.example` & `.env.self-hosted.example` (`DB_PORT=3306`, full SMTP `MAIL_*` config) and added reference `platform/deploy/saas/nginx.conf.example` and `supervisor.conf.example`.
+- **Gap D — Self-Contained Single-File `.NET 10` Agent Release Bundle:**
+  - Updated `agent/installer/install-service.ps1` to support `-PrebuiltDir` / bundled side-by-side binary deployment without `.NET 10 SDK` on store PCs, added `agent/installer/build-release-bundle.ps1` (`win-x64` single-file self-contained build), and fixed `-InstallDir` documentation in `docs/integrations/AGENT_SETUP_GUIDE.md`.
+- **Gap E — Mobile PWA Manifest/Icons & Self-Service Password Reset:**
+  - Added `platform/public/manifest.json`, SVG/PNG app icons (`icons/icon.svg`, `icons/icon-192.png`, `icons/icon-512.png`), and `<head>` manifest/theme-color tags across layouts and auth views.
+  - Added rate-limited, bilingual `/forgot-password` and `/reset-password/{token}` workflows (`PasswordResetController`) with uniform anti-enumeration responses and `audit_logs` recording.
+
 ## [2.0.2] - 2026-12-02
 
 ### Security & Governance

@@ -69,6 +69,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <meta name="active-tenant-id" content="{{ $ctx->id() ?? '' }}">
+    <meta name="theme-color" content="#0f172a">
+    <link rel="manifest" href="{{ asset('manifest.json') }}">
+    <link rel="icon" type="image/svg+xml" href="{{ asset('icons/icon.svg') }}">
+    <link rel="apple-touch-icon" href="{{ asset('icons/icon-192.png') }}">
     <title>{{ $title ? $title.' — ' : '' }}{{ __('ui.app_name') }}</title>
     <script>
         window.__rbdSyncConfig = {{ \Illuminate\Support\Js::from($syncJsConfig) }};
@@ -397,6 +401,16 @@
             {{-- Page Content --}}
             <main class="flex-1 p-4 sm:p-6 lg:p-8">
                 <div class="mx-auto max-w-7xl">
+                    @if (session('error'))
+                        <div data-testid="flash-error-banner" class="mb-5 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900 dark:border-amber-800/70 dark:bg-amber-950/50 dark:text-amber-200">
+                            {{ session('error') }}
+                        </div>
+                    @endif
+                    @if (session('status'))
+                        <div data-testid="flash-status-banner" class="mb-5 rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-900 dark:border-emerald-800/70 dark:bg-emerald-950/50 dark:text-emerald-200">
+                            {{ session('status') }}
+                        </div>
+                    @endif
                     {{ $slot }}
                 </div>
             </main>

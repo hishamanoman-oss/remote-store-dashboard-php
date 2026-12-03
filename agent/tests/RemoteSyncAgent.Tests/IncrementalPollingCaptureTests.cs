@@ -51,4 +51,32 @@ public sealed class IncrementalPollingCaptureTests : IDisposable
         await Assert.ThrowsAsync<NotSupportedException>(() =>
             stub.CaptureIncrementalAsync("Server=x;", IncrementalPollingCaptureProvider.DefaultAllowedTables, store, CancellationToken.None));
     }
+
+    [Fact]
+    public void SanitizeDiscoveredSchema_and_ComputeSchemaHash_filter_bad_identifiers_and_are_deterministic()
+    {
+        var schemaA = IncrementalPollingCaptureProvider.SanitizeDiscoveredSchema([
+            ("swg_items", "id", "BIGINT"),
+            ("swg_items", "item_name", "VARCHAR"),
+            ("swg_sales", "total_yer", "DECIMAL"),
+            ("bad; DROP TABLE users", "id", "INT"),
+            ("swg_items", "bad col", "TEXT"),
+        ]);
+
+        var schemaB = IncrementalPollingCaptureProvider.SanitizeDiscoveredSchema([
+            ("swg_sales", "total_yer", "decimal"),
+            ("swg_items", "item_name", "varchar"),
+            ("swg_items", "id", "bigint"),
+        ]);
+
+        Assert.Equal(2, schemaA.Count);
+        Assert.False(schemaA.ContainsKey("bad; DROP TABLE users"));
+        Assert.False(schemaA["swg_items"].ContainsKey("bad col"));
+        Assert.Equal("bigint", schemaA["swg_items"]["id"]);
+
+        var hashA = IncrementalPollingCaptureProvider.ComputeSchemaHash(schemaA);
+        var hashB = IncrementalPollingCaptureProvider.ComputeSchemaHash(schemaB);
+        Assert.Equal(hashA, hashB);
+        Assert.Equal(64, hashA.Length);
+    }
 }

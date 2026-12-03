@@ -128,6 +128,61 @@ final class AgentController
         ]);
     }
 
+    public function uploadSchema(Request $request, AuditLogger $audit): JsonResponse
+    {
+        /** @var ConnectorInstance $instance */
+        $instance = $request->attributes->get('connector_instance');
+        $source = $instance->dataSource;
+
+        $validated = $request->validate([
+            'tables' => ['required', 'array', 'min:1', 'max:200'],
+            'tables.*' => ['required', 'array', 'min:1', 'max:200'],
+            'tables.*.*' => ['required', 'string', 'max:80'],
+        ]);
+
+        /** @var array<string, array<string, string>> $sanitized */
+        $sanitized = [];
+        foreach ($validated['tables'] as $tableName => $columns) {
+            if (! is_string($tableName) || preg_match('/^[A-Za-z_][A-Za-z0-9_]{0,63}$/', $tableName) !== 1) {
+                return response()->json(['message' => 'Invalid table identifier in schema payload.'], 422);
+            }
+
+            $cleanCols = [];
+            foreach ($columns as $colName => $colType) {
+                if (! is_string($colName) || preg_match('/^[A-Za-z_][A-Za-z0-9_]{0,63}$/', $colName) !== 1) {
+                    return response()->json(['message' => 'Invalid column identifier in schema payload.'], 422);
+                }
+                $cleanCols[$colName] = strtolower(trim((string) $colType));
+            }
+            $sanitized[$tableName] = $cleanCols;
+        }
+
+        $now = now();
+        $source->forceFill([
+            'discovered_schema_json' => $sanitized,
+            'schema_discovered_at' => $now,
+        ])->save();
+
+        $audit->log(
+            action: 'integration.schema_pushed_by_agent',
+            entityType: 'data_source',
+            entityId: $source->id,
+            metadata: [
+                'tables_count' => count($sanitized),
+                'connector_instance_id' => $instance->id,
+            ],
+            tenantId: (int) $instance->tenant_id,
+            actorUserId: null,
+        );
+
+        return response()->json([
+            'status' => 'ok',
+            'data_source_id' => $source->id,
+            'tables_count' => count($sanitized),
+            'schema_discovered_at' => $now->utc()->toIso8601String(),
+        ]);
+    }
+
     public function config(Request $request, Ed25519CommandSigner $signer): JsonResponse
     {
         /** @var ConnectorInstance $instance */

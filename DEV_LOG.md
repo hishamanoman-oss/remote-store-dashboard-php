@@ -737,4 +737,22 @@
   - تحديث [`.gitignore`](file:///c:/xampp/htdocs/myproject/.gitignore) وإلغاء تتبع ملفات المحاكاة المحلية (`swagger_pos`, `ana_wa_anta_pos`, `*swagger*`, `*ana-wa-anta*`) مع إبقائها محفوظة محلياً على القرص فقط دون رفعها إلى GitHub.
   - اجتياز `php -l` (**`241 / 241`**)، وفحص الوضع الداكن (`Dark hover audit missing=0`)، وبناء Vite (`958ms`)، و`dotnet test` (**`13 / 13`**)، و`php artisan test --no-ansi` (**`64 / 64`** اختباراً، **`616`** تأكيداً) وإطلاق الوسم `v2.0.2` على `origin/main`.
 
+### 40. إغلاق الفجوات الإنتاجية الخمس لجاهزية العملاء الفعليين وإطلاق الإصدار `v2.1.0`:
+- **التاريخ**: 2026-12-03
+- **الفجوة (أ) — اكتشاف المخطط عن بُعد عبر الوكيل (`POST /api/v1/agent/schema`)**:
+  - إضافة عمودي `discovered_schema_json` و`schema_discovered_at` لجدول `data_sources` عبر التهجير [`2026_12_03_000018_add_discovered_schema_to_data_sources.php`](file:///c:/xampp/htdocs/myproject/platform/database/migrations/2026_12_03_000018_add_discovered_schema_to_data_sources.php) ونموذج [`DataSource.php`](file:///c:/xampp/htdocs/myproject/platform/app/Domain/Integrations/Models/DataSource.php).
+  - إضافة مسار [`AgentController::uploadSchema`](file:///c:/xampp/htdocs/myproject/platform/app/Presentation/Http/Controllers/Api/V1/AgentController.php) المحمي بالمصادقة والتحقق الصارم من المعرفات وتسجيل `integration.schema_pushed_by_agent`.
+  - تحديث [`IntegrationCenterWorkspace.php`](file:///c:/xampp/htdocs/myproject/platform/app/Presentation/Livewire/IntegrationCenterWorkspace.php) لاستهلاك المخطط المرسل من الوكيل مباشرة في SaaS مع الإبقاء على الاتصال المباشر كبديل احتياطي، وعرض شارة «تم الاكتشاف عبر وكيل المزامنة المحلي».
+  - تحديث الوكيل `.NET 10` ([`IncrementalPollingCaptureProvider.cs`](file:///c:/xampp/htdocs/myproject/agent/src/RemoteSyncAgent/Capture/IncrementalPollingCaptureProvider.cs)، [`PlatformApiClient.cs`](file:///c:/xampp/htdocs/myproject/agent/src/RemoteSyncAgent/Transport/PlatformApiClient.cs)، [`SyncWorkerService.cs`](file:///c:/xampp/htdocs/myproject/agent/src/RemoteSyncAgent/Workers/SyncWorkerService.cs)) لرفع لقطة المخطط تلقائياً مع التجزئة SHA-256.
+- **الفجوة (ب) — بوابة التحقق الإلزامي من ترخيص `Ed25519` في وضع الاستضافة الذاتية**:
+  - إنشاء الوسطية [`EnsureValidSelfHostedLicense.php`](file:///c:/xampp/htdocs/myproject/platform/app/Presentation/Http/Middleware/EnsureValidSelfHostedLicense.php) وصفحة [`license-required.blade.php`](file:///c:/xampp/htdocs/myproject/platform/resources/views/license-required.blade.php) لإلزام النسخ ذاتية الاستضافة بوجود ترخيص ساري المفعول وموثق رقمياً.
+- **الفجوة (ج، د) — سكربتات محمولة وحزمة وكيل مستقلة وقوالب نشر إنتاجية**:
+  - إضافة أمر التهيئة النظيف [`BootstrapProductionCommand.php`](file:///c:/xampp/htdocs/myproject/platform/app/Console/Commands/BootstrapProductionCommand.php) وتحديث [`self-hosted-install.ps1`](file:///c:/xampp/htdocs/myproject/platform/scripts/self-hosted-install.ps1) و[`backup-db.ps1`](file:///c:/xampp/htdocs/myproject/platform/scripts/backup-db.ps1) و[`restore-db.ps1`](file:///c:/xampp/htdocs/myproject/platform/scripts/restore-db.ps1) للاكتشاف التلقائي من `PATH` والمنفذ `3306`.
+  - إضافة قوالب [`nginx.conf.example`](file:///c:/xampp/htdocs/myproject/platform/deploy/saas/nginx.conf.example) و[`supervisor.conf.example`](file:///c:/xampp/htdocs/myproject/platform/deploy/saas/supervisor.conf.example) وتحديث [`build-release-bundle.ps1`](file:///c:/xampp/htdocs/myproject/agent/installer/build-release-bundle.ps1) و[`install-service.ps1`](file:///c:/xampp/htdocs/myproject/agent/installer/install-service.ps1) و[`AGENT_SETUP_GUIDE.md`](file:///c:/xampp/htdocs/myproject/docs/integrations/AGENT_SETUP_GUIDE.md).
+- **الفجوة (هـ) — تطبيق الويب التقدمي (PWA) واستعادة كلمة المرور**:
+  - إضافة [`manifest.json`](file:///c:/xampp/htdocs/myproject/platform/public/manifest.json) والأيقونات، وإنشاء [`PasswordResetController.php`](file:///c:/xampp/htdocs/myproject/platform/app/Presentation/Http/Controllers/Web/PasswordResetController.php) وقوالب استعادة كلمة المرور.
+- **حزمة التحقق النهائية لإصدار `v2.1.0`**:
+  - اجتياز `php -l` (**`177 / 177`** ملف PHP ضمن `app/routes/migrations/tests` دون أخطاء)، وفحص تباين التحويم الليلي (`missing=0`)، وبناء Vite (`1.07s`)، واختبارات `.NET 10` (`dotnet test -c Release --no-restore`: **`14 / 14`**)، واختبارات Laravel PHPUnit ([`Phase11ProductionGapsTest.php`](file:///c:/xampp/htdocs/myproject/platform/tests/Feature/Phase11ProductionGapsTest.php) وجميع الاختبارات: **`68 / 68`**، **`667`** تأكيداً) دون المساس بأي من قواعد البيانات الحية.
+
+
 

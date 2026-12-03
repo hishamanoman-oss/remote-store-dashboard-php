@@ -174,6 +174,9 @@ public sealed class SqliteOutboxAndRetryTests : IDisposable
         public Task<AgentConfigResponse?> FetchConfigAsync(string apiBaseUrl, string bearerToken, CancellationToken ct)
             => Task.FromResult<AgentConfigResponse?>(null);
 
+        public Task<bool> UploadSchemaAsync(string apiBaseUrl, string bearerToken, IReadOnlyDictionary<string, Dictionary<string, string>> tables, CancellationToken ct)
+            => Task.FromResult(IsOnline);
+
         public Task<(bool Success, int StatusCode, SyncBatchResponse? Body, string? Error)> SendSyncBatchAsync(
             string apiBaseUrl, string bearerToken, string idempotencyKey, string runType, IReadOnlyList<OutboxEventRow> events, CancellationToken ct)
         {

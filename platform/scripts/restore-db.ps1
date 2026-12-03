@@ -4,10 +4,11 @@ param(
     [Parameter(Mandatory = $true)]
     [string]$TargetDatabase,
     [string]$DbHost = '127.0.0.1',
-    [int]$Port = 3307,
+    [int]$Port = 3306,
     [string]$Username = '',
     [string]$Password = '',
-    [string]$MariaDbBinDir = 'C:\rbd-runtime\mariadb\bin'
+    [Alias('MariaDbBinDir')]
+    [string]$BinDir = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -45,6 +46,23 @@ function Read-DotEnvValue([string]$Path, [string]$Key, [string]$Fallback = '') {
     return $Fallback
 }
 
+function Resolve-ClientBinary([string]$ExplicitBinDir) {
+    if (-not [string]::IsNullOrWhiteSpace($ExplicitBinDir)) {
+        foreach ($name in @('mariadb.exe', 'mysql.exe', 'mariadb', 'mysql')) {
+            $candidate = Join-Path $ExplicitBinDir $name
+            if (Test-Path $candidate) { return $candidate }
+        }
+        throw "mariadb/mysql client not found inside BinDir: $ExplicitBinDir"
+    }
+
+    foreach ($cmdName in @('mariadb', 'mysql')) {
+        $cmd = Get-Command $cmdName -ErrorAction SilentlyContinue
+        if ($cmd) { return $cmd.Source }
+    }
+
+    throw 'Neither mariadb nor mysql CLI client was found in PATH. Install MariaDB/MySQL client tools and add them to PATH, or pass -BinDir.'
+}
+
 if ([string]::IsNullOrWhiteSpace($Username)) {
     $Username = Read-DotEnvValue $envFile 'DB_USERNAME' 'root'
     if ([string]::IsNullOrEmpty($Password)) {
@@ -52,24 +70,19 @@ if ([string]::IsNullOrWhiteSpace($Username)) {
     }
 }
 
-$clientExe = Join-Path $MariaDbBinDir 'mariadb.exe'
-if (-not (Test-Path $clientExe)) {
-    throw "mariadb.exe not found at $clientExe"
-}
+$clientExe = Resolve-ClientBinary $BinDir
 
 $authArgs = @("--host=$DbHost", "--port=$Port", "--user=$Username")
 if (-not [string]::IsNullOrEmpty($Password)) {
     $authArgs += "--password=$Password"
 }
 
-# Create clean target database if needed
 $createSql = "CREATE DATABASE IF NOT EXISTS ``$TargetDatabase`` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
 & $clientExe @authArgs -e $createSql
 if ($LASTEXITCODE -ne 0) {
     throw "Failed to prepare target database $TargetDatabase"
 }
 
-# Restore SQL dump cleanly using source command inside mariadb client
 $escapedPath = $BackupFile.Replace('\', '/')
 $restoreArgs = $authArgs + @($TargetDatabase, '-e', "SOURCE $escapedPath;")
 & $clientExe @restoreArgs

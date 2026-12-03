@@ -495,6 +495,74 @@ public sealed partial class IncrementalPollingCaptureProvider : IChangeCapturePr
         return map;
     }
 
+    public static async Task<Dictionary<string, Dictionary<string, string>>> DiscoverSchemaSnapshotAsync(
+        string mysqlConnectionString,
+        CancellationToken ct)
+    {
+        var raw = new List<(string Table, string Column, string DataType)>();
+        await using var conn = new MySqlConnection(mysqlConnectionString);
+        await conn.OpenAsync(ct);
+
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            SELECT TABLE_NAME, COLUMN_NAME, DATA_TYPE
+            FROM INFORMATION_SCHEMA.COLUMNS
+            WHERE TABLE_SCHEMA = DATABASE()
+            ORDER BY TABLE_NAME, ORDINAL_POSITION;
+            """;
+
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct))
+        {
+            var tableName = reader.IsDBNull(0) ? string.Empty : reader.GetString(0);
+            var colName = reader.IsDBNull(1) ? string.Empty : reader.GetString(1);
+            var dataType = reader.IsDBNull(2) ? "varchar" : reader.GetString(2);
+            raw.Add((tableName, colName, dataType));
+        }
+
+        return SanitizeDiscoveredSchema(raw);
+    }
+
+    public static Dictionary<string, Dictionary<string, string>> SanitizeDiscoveredSchema(
+        IEnumerable<(string Table, string Column, string DataType)> rows)
+    {
+        var schema = new Dictionary<string, Dictionary<string, string>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (tableName, colName, dataType) in rows)
+        {
+            if (!IsValidSqlIdentifier(tableName) || !IsValidSqlIdentifier(colName))
+            {
+                continue;
+            }
+
+            if (!schema.TryGetValue(tableName, out var cols))
+            {
+                cols = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                schema[tableName] = cols;
+            }
+
+            cols[colName] = string.IsNullOrWhiteSpace(dataType) ? "varchar" : dataType.Trim().ToLowerInvariant();
+        }
+
+        return schema;
+    }
+
+    public static string ComputeSchemaHash(IReadOnlyDictionary<string, Dictionary<string, string>> tables)
+    {
+        var ordered = new SortedDictionary<string, SortedDictionary<string, string>>(StringComparer.Ordinal);
+        foreach (var (tbl, cols) in tables)
+        {
+            var sortedCols = new SortedDictionary<string, string>(StringComparer.Ordinal);
+            foreach (var (col, typ) in cols)
+            {
+                sortedCols[col] = typ;
+            }
+            ordered[tbl] = sortedCols;
+        }
+
+        var json = JsonSerializer.Serialize(ordered);
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(json))).ToLowerInvariant();
+    }
+
     private static string? ResolveSafeColumn(
         IReadOnlyDictionary<string, HashSet<string>> schema,
         string table,

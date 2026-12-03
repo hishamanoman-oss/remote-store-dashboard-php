@@ -17,6 +17,9 @@ Route::prefix('v1')->group(function (): void {
     Route::middleware('auth.connector')->prefix('agent')->group(function (): void {
         Route::post('/heartbeat', [AgentController::class, 'heartbeat'])->name('api.v1.agent.heartbeat');
         Route::get('/config', [AgentController::class, 'config'])->name('api.v1.agent.config');
+        Route::post('/schema', [AgentController::class, 'uploadSchema'])
+            ->middleware('throttle:agent-sync')
+            ->name('api.v1.agent.schema');
         Route::post('/sync/batches', [AgentController::class, 'ingestBatch'])
             ->middleware('throttle:agent-sync')
             ->name('api.v1.agent.sync.batches');
