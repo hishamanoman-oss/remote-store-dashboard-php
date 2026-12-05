@@ -18,6 +18,7 @@ use App\Domain\Synchronization\Services\SyncIngestionService;
 use App\Domain\Tenants\Services\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 final class AgentController
 {
@@ -57,33 +58,90 @@ final class AgentController
         $tenantContext->bind($instance->tenant, null);
 
         try {
+            $requestedDeviceId = trim($validated['device_id']);
             $rawBearerToken = bin2hex(random_bytes(32));
+            $reenrolledFromId = null;
 
-            $instance->forceFill([
-                'device_id' => trim($validated['device_id']),
-                'device_name' => trim($validated['device_name']),
-                'agent_version' => $validated['agent_version'] ?? null,
-                'public_key_ed25519' => $validated['public_key_ed25519'] ?? null,
-                'enrollment_code_hash' => null,
-                'enrollment_expires_at' => null,
-                'token_hash' => hash('sha256', $rawBearerToken),
-                'status' => 'active',
-                'last_seen_at' => now(),
-                'last_ip' => $request->ip(),
-            ])->save();
+            $conflictMessage = DB::transaction(function () use (
+                $instance,
+                $validated,
+                $requestedDeviceId,
+                $rawBearerToken,
+                $request,
+                $freshnessEvaluator,
+                &$reenrolledFromId,
+            ): ?string {
+                /** @var ConnectorInstance|null $existing */
+                $existing = ConnectorInstance::withoutGlobalScopes()
+                    ->where('device_id', $requestedDeviceId)
+                    ->where('id', '!=', $instance->id)
+                    ->lockForUpdate()
+                    ->first();
+
+                if ($existing !== null) {
+                    if ((int) $existing->tenant_id !== (int) $instance->tenant_id) {
+                        return 'Device ID is already registered to another organization. Use a unique device_id.';
+                    }
+
+                    if ((int) $existing->data_source_id !== (int) $instance->data_source_id) {
+                        return 'Device ID is already assigned to another data source in this organization.';
+                    }
+
+                    $suffix = '#replaced-'.$existing->id.'-'.now()->timestamp;
+                    $retiredDeviceId = substr($existing->device_id, 0, max(1, 120 - strlen($suffix))).$suffix;
+
+                    $existing->forceFill([
+                        'status' => 'revoked',
+                        'token_hash' => null,
+                        'enrollment_code_hash' => null,
+                        'device_id' => $retiredDeviceId,
+                    ])->save();
+
+                    $reenrolledFromId = $existing->id;
+                }
+
+                $instance->forceFill([
+                    'device_id' => $requestedDeviceId,
+                    'device_name' => trim($validated['device_name']),
+                    'agent_version' => $validated['agent_version'] ?? null,
+                    'public_key_ed25519' => $validated['public_key_ed25519'] ?? null,
+                    'enrollment_code_hash' => null,
+                    'enrollment_expires_at' => null,
+                    'token_hash' => hash('sha256', $rawBearerToken),
+                    'status' => 'active',
+                    'last_seen_at' => now(),
+                    'last_ip' => $request->ip(),
+                ])->save();
+
+                $source = $instance->dataSource;
+                $source->forceFill([
+                    'status' => 'active',
+                    'last_heartbeat_at' => now(),
+                ])->save();
+                $freshnessEvaluator->refreshAndSave($source);
+
+                return null;
+            });
+
+            if ($conflictMessage !== null) {
+                return response()->json(['message' => $conflictMessage], 409);
+            }
 
             $source = $instance->dataSource;
-            $source->forceFill([
-                'status' => 'active',
-                'last_heartbeat_at' => now(),
-            ])->save();
-            $freshnessEvaluator->refreshAndSave($source);
 
             $audit->log('connector.enrolled', 'connector_instance', $instance->id, [
                 'data_source_id' => $source->id,
                 'device_id' => $instance->device_id,
                 'device_name' => $instance->device_name,
             ], tenantId: (int) $instance->tenant_id, actorUserId: null);
+
+            if ($reenrolledFromId !== null) {
+                $audit->log('agent.reenrolled', 'connector_instance', $instance->id, [
+                    'replaced_instance_id' => $reenrolledFromId,
+                    'data_source_id' => $source->id,
+                    'device_id' => $requestedDeviceId,
+                ], tenantId: (int) $instance->tenant_id, actorUserId: null);
+            }
 
             return response()->json([
                 'tenant_id' => $instance->tenant_id,

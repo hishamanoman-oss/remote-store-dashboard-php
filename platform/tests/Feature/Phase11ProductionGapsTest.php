@@ -284,4 +284,129 @@ final class Phase11ProductionGapsTest extends TestCase
             'entity_id' => (string) $user->id,
         ]);
     }
+
+    public function test_agent_reenrollment_handles_same_source_retire_and_rejects_cross_tenant_or_cross_source_conflicts(): void
+    {
+        /** @var TenantContext $ctx */
+        $ctx = app(TenantContext::class);
+        $tenantA = $ctx->runWithoutTenantScope(fn () => Tenant::query()->where('slug', 'al-noor-trading')->firstOrFail());
+        $tenantB = $ctx->runWithoutTenantScope(fn () => Tenant::query()->where('slug', 'horizon-retail')->firstOrFail());
+
+        $sourceA1 = $ctx->runWithoutTenantScope(fn () => DataSource::query()->create([
+            'tenant_id' => $tenantA->id,
+            'name' => 'Tenant A Primary POS',
+            'connector_type' => 'local_mysql_agent',
+            'status' => 'active',
+            'freshness_status' => 'live',
+            'capture_mode' => 'incremental_polling',
+            'sync_interval_seconds' => 30,
+        ]));
+
+        $sourceA2 = $ctx->runWithoutTenantScope(fn () => DataSource::query()->create([
+            'tenant_id' => $tenantA->id,
+            'name' => 'Tenant A Secondary POS',
+            'connector_type' => 'local_mysql_agent',
+            'status' => 'active',
+            'freshness_status' => 'live',
+            'capture_mode' => 'incremental_polling',
+            'sync_interval_seconds' => 30,
+        ]));
+
+        $sourceB1 = $ctx->runWithoutTenantScope(fn () => DataSource::query()->create([
+            'tenant_id' => $tenantB->id,
+            'name' => 'Tenant B POS',
+            'connector_type' => 'local_mysql_agent',
+            'status' => 'active',
+            'freshness_status' => 'live',
+            'capture_mode' => 'incremental_polling',
+            'sync_interval_seconds' => 30,
+        ]));
+
+        $oldToken = bin2hex(random_bytes(24));
+        $oldInstance = $ctx->runWithoutTenantScope(fn () => ConnectorInstance::query()->create([
+            'tenant_id' => $tenantA->id,
+            'data_source_id' => $sourceA1->id,
+            'device_id' => 'shared-cashier-pc-01',
+            'device_name' => 'Cashier PC 01',
+            'agent_version' => '2.0.2',
+            'token_hash' => hash('sha256', $oldToken),
+            'status' => 'active',
+        ]));
+
+        // 1. Cross-tenant conflict -> 409 Conflict
+        $codeB = 'RBD-CROSS-TENANT-01';
+        $ctx->runWithoutTenantScope(fn () => ConnectorInstance::query()->create([
+            'tenant_id' => $tenantB->id,
+            'data_source_id' => $sourceB1->id,
+            'device_id' => 'pending-b-'.uniqid(),
+            'device_name' => 'Pending B',
+            'enrollment_code_hash' => hash('sha256', $codeB),
+            'enrollment_expires_at' => now()->addMinutes(30),
+            'status' => 'pending_enrollment',
+        ]));
+
+        $this->postJson('/api/v1/agent/enroll', [
+            'enrollment_code' => $codeB,
+            'device_id' => 'shared-cashier-pc-01',
+            'device_name' => 'Hijack Attempt',
+        ])->assertStatus(409)
+            ->assertJsonPath('message', 'Device ID is already registered to another organization. Use a unique device_id.');
+
+        // 2. Same tenant, DIFFERENT data source -> 409 Conflict
+        $codeA2 = 'RBD-SAME-TENANT-DIFF-SRC';
+        $ctx->runWithoutTenantScope(fn () => ConnectorInstance::query()->create([
+            'tenant_id' => $tenantA->id,
+            'data_source_id' => $sourceA2->id,
+            'device_id' => 'pending-a2-'.uniqid(),
+            'device_name' => 'Pending A2',
+            'enrollment_code_hash' => hash('sha256', $codeA2),
+            'enrollment_expires_at' => now()->addMinutes(30),
+            'status' => 'pending_enrollment',
+        ]));
+
+        $this->postJson('/api/v1/agent/enroll', [
+            'enrollment_code' => $codeA2,
+            'device_id' => 'shared-cashier-pc-01',
+            'device_name' => 'Other Source',
+        ])->assertStatus(409)
+            ->assertJsonPath('message', 'Device ID is already assigned to another data source in this organization.');
+
+        // 3. Same tenant AND same data source -> retires old row preserving history & activates new token cleanly
+        $codeA1New = 'RBD-SAME-SOURCE-REENROLL';
+        $pendingA1 = $ctx->runWithoutTenantScope(fn () => ConnectorInstance::query()->create([
+            'tenant_id' => $tenantA->id,
+            'data_source_id' => $sourceA1->id,
+            'device_id' => 'pending-a1-'.uniqid(),
+            'device_name' => 'Pending A1',
+            'enrollment_code_hash' => hash('sha256', $codeA1New),
+            'enrollment_expires_at' => now()->addMinutes(30),
+            'status' => 'pending_enrollment',
+        ]));
+
+        $resp = $this->postJson('/api/v1/agent/enroll', [
+            'enrollment_code' => $codeA1New,
+            'device_id' => 'shared-cashier-pc-01',
+            'device_name' => 'Cashier PC 01 Reinstalled',
+            'agent_version' => '2.1.0',
+        ])->assertOk();
+
+        $oldInstance->refresh();
+        $pendingA1->refresh();
+
+        $this->assertSame('revoked', $oldInstance->status);
+        $this->assertNull($oldInstance->token_hash);
+        $this->assertStringStartsWith('shared-cashier-pc-01#replaced-'.$oldInstance->id.'-', $oldInstance->device_id);
+        $this->assertSame('active', $pendingA1->status);
+        $this->assertSame('shared-cashier-pc-01', $pendingA1->device_id);
+
+        // Old bearer token must no longer authenticate; new bearer token works
+        $this->withToken($oldToken)->postJson('/api/v1/agent/heartbeat', [])->assertStatus(401);
+        $this->withToken((string) $resp->json('bearer_token'))->postJson('/api/v1/agent/heartbeat', [])->assertOk();
+
+        $this->assertDatabaseHas('audit_logs', [
+            'action' => 'agent.reenrolled',
+            'entity_id' => (string) $pendingA1->id,
+            'tenant_id' => $tenantA->id,
+        ]);
+    }
 }

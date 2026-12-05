@@ -763,6 +763,19 @@
   - تحديث [`CheckPermission.php`](file:///c:/xampp/htdocs/myproject/platform/app/Presentation/Http/Middleware/CheckPermission.php) لتحويل مدير المنصة (بدون عضوية) تلقائياً إلى `/platform/tenants` عند زيارة `/dashboard`.
   - إضافة اختبار الارتداد في [`Phase03SecurityAndTenancyTest.php`](file:///c:/xampp/htdocs/myproject/platform/tests/Feature/Phase03SecurityAndTenancyTest.php) واجتياز `php -l` وكامل الاختبارات (`69 / 69` اختباراً، `673` تأكيداً).
 
+### 42. الفحص المسبق الشامل للإطلاق الحي (`Pre-Production Go-Live Verification`) وإصلاح إعادة تسجيل الوكيل `AgentController::enroll`:
+- **التاريخ**: 2026-12-05
+- **العائق المكتشف وإصلاحه الجراحي (`Fail-Fast`)**:
+  - رُصد انهيار `HTTP 500 UniqueConstraintViolationException` على قيد `connector_instances_device_id_unique` عند إعادة تسجيل وكيل بنفس `device_id` (`swagger-pos-gateway-01`) عبر رمز ربط جديد.
+  - تم تحديث [`AgentController.php`](file:///c:/xampp/htdocs/myproject/platform/app/Presentation/Http/Controllers/Api/V1/AgentController.php) داخل `DB::transaction()` عبر `lockForUpdate()` لتدوير وإلغاء السجل القديم التابع لنفس المنشأة ونفس المصدر بأمان (مع حفظ الترابطات التاريخية وتسجيل `agent.reenrolled` في `audit_logs`) ورفض تعارض `device_id` عبر المنشآت أو بين مصادر مختلفة برمز `409 Conflict`.
+  - إضافة 3 حالات اختبار في [`Phase11ProductionGapsTest.php`](file:///c:/xampp/htdocs/myproject/platform/tests/Feature/Phase11ProductionGapsTest.php) (`70 / 70` اختباراً، `686` تأكيداً).
+- **نتائج الفحص الميداني الشامل في Chromium (نقاط الفحص 01–06 على «سواجر للإلكترونيات»)**:
+  - **CP01–CP02:** فحص الصحة، أصول PWA، رؤوس الأمان الخمسة بدون مخالفات CSP، استعادة كلمة المرور، إنشاء/تعديل/ترقية/تعليق/حذف منشأة مؤقتة، ودورة حياة ترخيص `Ed25519` كاملة.
+  - **CP03–CP04:** خطوات `/onboarding` الأربع، مقاييس `/billing` (`Enterprise`)، الفروع والمستودعات، إنشاء وتكوين الأدوار الستة والإغلاق اللحظي للجلسة، إعادة تسجيل وتشغيل وكيل `.NET 10` الحي، إرسال المخطط التلقائي (`POST /api/v1/agent/schema`)، المطابقة (`In Sync — 0 Drift`)، ووصول الفاتورة الحية `SWG-LIVE-2215` تلقائياً في `/orders` عبر Reverb بدون إعادة تحميل.
+  - **CP05–CP06:** تدقيق الشاشات التشغيلية التسع (بما في ذلك تسوية ونقل المخزون، تنزيل `CSV/XLSX/PDF` الحقيقي، تنفيذ وتراجع أمر تغيير السعر الموقّع بـ `Ed25519` عبر الوكيل الحي على `SWG-LPT-001` ثم إرجاعه إلى `790,000.00 YER` ورفض أمر ثالث)، التحقق من عزل الأدوار الستة، التباين الليلي/النهاري والاتجاهين، وشاشة الجوال `390×844` across 10 صفحات بدون تمرير أفقي أو أخطاء وحدة تحكم/CSP.
+  - **حالة الإطلاق:** **`READY FOR PRODUCTION`** (موثق في [`final-preproduction-go-live-report.md`](file:///C:/Users/Hisham/Desktop/التقارير/final-preproduction-go-live-report.md)).
+
+
 
 
 
