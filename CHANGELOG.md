@@ -2,6 +2,13 @@
 
 All notable changes to **Remote Business Dashboard (RBD)** are documented in this file.
 
+## [2.1.1] - 2026-12-06
+
+### Fixed — Connector Re-Enrollment & Conflict Isolation
+- **Atomic `AgentController::enroll()` Re-Enrollment Rotation:** Wrapped connector activation in `DB::transaction()` with `lockForUpdate()` in [`AgentController.php`](file:///c:/xampp/htdocs/myproject/platform/app/Presentation/Http/Controllers/Api/V1/AgentController.php) so re-enrolling a store gateway with the same `device_id` on the same `(tenant_id, data_source_id)` safely retires the prior `ConnectorInstance` (`status = 'revoked'`, `token_hash = null`, unique `device_id` rotation fitting `varchar(120)`), preserves historical foreign keys (`sync_runs`, `remote_commands`, `command_attempts`), and logs `agent.reenrolled` in `audit_logs`.
+- **Cross-Tenant & Cross-Source `409 Conflict` Guards:** Rejects duplicate `device_id` attempts targeting a different organization or a different `data_source_id` with clean `409 Conflict` JSON responses (zero `500 UniqueConstraintViolationException`).
+- **Automated & Live Pre-Production Verification:** Added 3 feature tests in [`Phase11ProductionGapsTest.php`](file:///c:/xampp/htdocs/myproject/platform/tests/Feature/Phase11ProductionGapsTest.php) and completed full 6-checkpoint live Go-Live Verification (`READY FOR PRODUCTION`, `70/70` PHPUnit tests, `14/14` `.NET 10` xUnit tests).
+
 ## [2.1.0] - 2026-12-03
 
 ### Added — Real-Customer Production Readiness (Gaps A–E)
